@@ -120,3 +120,63 @@ class VehicleNotice extends StatelessWidget {
     );
   }
 }
+
+/// "Step 2 of 3" with one bar per step. Earlier steps can be tapped to go back to them.
+class FormSteps extends StatelessWidget {
+  const FormSteps({super.key, required this.steps, required this.current, this.onTap});
+  final List<String> steps;
+  final int current;
+  final ValueChanged<int>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Step ${current + 1} of ${steps.length}',
+          style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            for (var i = 0; i < steps.length; i++)
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: i == steps.length - 1 ? 0 : AppSpacing.xs),
+                  child: InkWell(
+                    onTap: i < current && onTap != null ? () => onTap!(i) : null,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: i <= current ? scheme.primary : scheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          steps[i],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: i == current ? scheme.primary : scheme.onSurfaceVariant,
+                            fontWeight: i == current ? FontWeight.w600 : FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
