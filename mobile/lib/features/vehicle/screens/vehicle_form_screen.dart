@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../data/vehicle_api.dart';
 import '../data/vehicle_models.dart';
 import '../widgets/vehicle_widgets.dart';
 
-/// SCRUM-48..52: add / edit a vehicle. [vehicleId] == null -> add mode.
+/// SCRUM-48..52, SCRUM-300: add / edit a vehicle in three steps. [vehicleId] == null -> add mode.
 class VehicleFormScreen extends StatefulWidget {
   const VehicleFormScreen({super.key, required this.api, this.vehicleId});
   final VehicleApi api;
@@ -69,7 +71,10 @@ const otherChoice = '__other__';
 String seatRange(int min, int max) => min == max ? '$min seats' : '$min-$max seats';
 
 class _VehicleFormState extends State<_VehicleForm> {
-  final _formKey = GlobalKey<FormState>();
+  // One form per input step, so "Next" checks only the fields on the screen.
+  final _formKeys = [GlobalKey<FormState>(), GlobalKey<FormState>()];
+  static const _stepNames = ['Vehicle', 'Capacity', 'Review'];
+  int _step = 0;
   // _make and _model hold the typed name when the driver picks "Other".
   late final TextEditingController _make, _model, _year, _color, _plate, _cargoKg, _cargoL;
   late String _type;
@@ -185,7 +190,6 @@ class _VehicleFormState extends State<_VehicleForm> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
     final api = widget.api;
     final body = _body();
 
@@ -320,89 +324,200 @@ class _VehicleFormState extends State<_VehicleForm> {
     ];
   }
 
+  /// Checks the fields on this step, then shows the next one.
+  void _next() {
+    if (!_formKeys[_step].currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _step++);
+  }
+
+  void _goTo(int step) => setState(() => _step = step);
+
   @override
   Widget build(BuildContext context) {
-    final cfg = _cfg;
-    final digits = [FilteringTextInputFormatter.digitsOnly];
-
-    return AbsorbPointer(
-      absorbing: _saving,
-      child: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+    final last = _step == _stepNames.length - 1;
+    return PopScope(
+      // Back (the app bar arrow or the phone's back button) goes to the step before.
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving) _goTo(_step - 1);
+      },
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: Column(
           children: [
-            if (_isEdit && _existing!.verificationStatus == 'PENDING')
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text('This vehicle is waiting for admin review.'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+              child: FormSteps(steps: _stepNames, current: _step, onTap: _goTo),
+            ),
+            Expanded(
+              child: ListView(
+                key: ValueKey('step-$_step'),
+                padding: AppSpacing.screen,
+                children: switch (_step) {
+                  0 => [_vehicleStep()],
+                  1 => [_capacityStep()],
+                  _ => _reviewStep(),
+                },
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.lg),
+                child: Row(
+                  children: [
+                    if (_step > 0) ...[
+                      Expanded(
+                        child: OutlinedButton(onPressed: () => _goTo(_step - 1), child: const Text('Back')),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                    ],
+                    Expanded(
+                      flex: 2,
+                      child: last
+                          ? BusyButton(
+                              busy: _saving,
+                              onPressed: _save,
+                              icon: Icons.check,
+                              label: _isEdit ? 'Save changes' : 'Add vehicle',
+                            )
+                          : FilledButton(onPressed: _next, child: const Text('Next')),
+                    ),
+                  ],
                 ),
               ),
-            DropdownButtonFormField<String>(
-              initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Vehicle type'),
-              items: [
-                for (final t in widget.types)
-                  DropdownMenuItem(value: t.type, child: Text('${t.label} (${seatRange(t.minSeats, t.maxSeats)})')),
-              ],
-              onChanged: _onTypeChanged,
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _plate,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(labelText: 'Plate number', hintText: 'WP CAB-1234'),
-              validator: _plateValidator,
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Step 1: what the vehicle is.
+  Widget _vehicleStep() {
+    final cfg = _cfg;
+    final theme = Theme.of(context);
+    return Form(
+      key: _formKeys[0],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_isEdit && _existing!.verificationStatus == 'PENDING')
+            const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.md),
+              child: VehicleNotice(
+                tone: StatusTone.warning,
+                icon: Icons.hourglass_top,
+                text: 'This vehicle is waiting for admin review.',
+              ),
             ),
-            const SizedBox(height: 12),
-            ..._brandAndModelFields(cfg),
-            const SizedBox(height: 12),
-            Row(children: [
+          Text('Vehicle type', style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final t in widget.types)
+                ChoiceChip(
+                  avatar: Icon(vehicleTypeIcon(t.type), size: 18),
+                  showCheckmark: false,
+                  label: Text(t.label),
+                  selected: t.type == _type,
+                  onSelected: (_) => _onTypeChanged(t.type),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '${cfg.label}: ${seatRange(cfg.minSeats, cfg.maxSeats)}, including the driver',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          TextFormField(
+            controller: _plate,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'Plate number', hintText: 'WP CAB-1234'),
+            validator: _plateValidator,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          ..._brandAndModelFields(cfg),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Expanded(
                 child: TextFormField(
                   controller: _year,
                   keyboardType: TextInputType.number,
-                  inputFormatters: digits,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: const InputDecoration(labelText: 'Year'),
                   validator: _yearValidator,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: TextFormField(
                   controller: _color,
+                  textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(labelText: 'Colour'),
                   validator: _required,
                 ),
               ),
-            ]),
-            const SizedBox(height: 20),
-            Text('Capacity', style: Theme.of(context).textTheme.titleMedium),
-            SeatStepper(
-              label: 'Total seats',
-              helper: 'Including the driver (${seatRange(cfg.minSeats, cfg.maxSeats)} for ${cfg.label})',
-              value: _totalSeats,
-              min: cfg.minSeats,
-              max: cfg.maxSeats,
-              onChanged: (n) => setState(() {
-                _totalSeats = n;
-                _passengerSeats = _passengerSeats.clamp(1, n - 1);
-              }),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Step 2: seats and cargo.
+  Widget _capacityStep() {
+    final cfg = _cfg;
+    final theme = Theme.of(context);
+    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final seats = _passengerSeats == 1 ? 'seat' : 'seats';
+    return Form(
+      key: _formKeys[1],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Seats', style: theme.textTheme.titleMedium),
+          SeatStepper(
+            label: 'Total seats',
+            helper: 'Including the driver (${seatRange(cfg.minSeats, cfg.maxSeats)} for ${cfg.label})',
+            value: _totalSeats,
+            min: cfg.minSeats,
+            max: cfg.maxSeats,
+            onChanged: (n) => setState(() {
+              _totalSeats = n;
+              _passengerSeats = _passengerSeats.clamp(1, n - 1);
+            }),
+          ),
+          SeatStepper(
+            label: 'Seats you can sell',
+            helper: 'The most seats a trip can offer',
+            value: _passengerSeats,
+            min: 1,
+            max: _totalSeats - 1,
+            onChanged: (n) => setState(() => _passengerSeats = n),
+          ),
+          VehicleNotice(
+            tone: StatusTone.info,
+            icon: Icons.info_outline,
+            text: 'Passengers can book up to $_passengerSeats $seats on each trip with this vehicle.',
+          ),
+          if (cfg.allowsCargo) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text('Cargo space', style: theme.textTheme.titleMedium),
+            Text(
+              'Enter 0 if you do not carry parcels.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
-            SeatStepper(
-              label: 'Seats you can sell',
-              helper: 'The most seats a trip can offer',
-              value: _passengerSeats,
-              min: 1,
-              max: _totalSeats - 1,
-              onChanged: (n) => setState(() => _passengerSeats = n),
-            ),
-            if (cfg.allowsCargo) ...[
-              const SizedBox(height: 12),
-              Text('Cargo space (0 = no cargo)', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Row(children: [
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Expanded(
                   child: TextFormField(
                     controller: _cargoKg,
@@ -412,7 +527,7 @@ class _VehicleFormState extends State<_VehicleForm> {
                     validator: (v) => _cargoValidator(v, cfg.maxCargoKg),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: TextFormField(
                     controller: _cargoL,
@@ -422,19 +537,93 @@ class _VehicleFormState extends State<_VehicleForm> {
                     validator: (v) => _cargoValidator(v, cfg.maxCargoVolumeL),
                   ),
                 ),
-              ]),
-            ],
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.save),
-              label: Text(_isEdit ? 'Save changes' : 'Add vehicle'),
+              ],
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Step 3: everything on one card before saving.
+  List<Widget> _reviewStep() {
+    final cfg = _cfg;
+    final theme = Theme.of(context);
+    final brand = AppStatusColors.of(context, StatusTone.info);
+    final cargoKg = int.tryParse(_cargoKg.text) ?? 0;
+    final cargoL = int.tryParse(_cargoL.text) ?? 0;
+    final needsReview =
+        _isEdit && _existing!.verificationStatus == 'APPROVED' && _changes(_body()).keys.any(reverifyFields.contains);
+
+    return [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(color: brand.background, borderRadius: BorderRadius.circular(AppRadius.md)),
+                  child: Icon(vehicleTypeIcon(_type), color: brand.foreground),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$_makeValue $_modelValue (${_year.text.trim()})', style: theme.textTheme.titleMedium),
+                      Text(
+                        '${cfg.label} · ${_color.text.trim()}',
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: AppSpacing.xl),
+            InfoRow(icon: Icons.pin_outlined, label: 'Plate number', value: _plate.text.trim().toUpperCase()),
+            InfoRow(icon: Icons.event_seat_outlined, label: 'Total seats', value: '$_totalSeats'),
+            InfoRow(icon: Icons.people_outline, label: 'Seats you can sell', value: '$_passengerSeats'),
+            if (cfg.allowsCargo)
+              InfoRow(
+                icon: Icons.luggage_outlined,
+                label: 'Cargo',
+                value: cargoKg == 0 && cargoL == 0 ? 'None' : '$cargoKg kg · $cargoL L',
+              ),
           ],
         ),
       ),
-    );
+      const SizedBox(height: AppSpacing.sm),
+      Wrap(
+        spacing: AppSpacing.sm,
+        children: [
+          TextButton.icon(
+            onPressed: () => _goTo(0),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit details'),
+          ),
+          TextButton.icon(
+            onPressed: () => _goTo(1),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit capacity'),
+          ),
+        ],
+      ),
+      if (needsReview)
+        const VehicleNotice(
+          tone: StatusTone.warning,
+          icon: Icons.warning_amber_rounded,
+          text: 'These changes send the vehicle back to admin review.',
+        )
+      else if (!_isEdit)
+        const VehicleNotice(
+          tone: StatusTone.info,
+          icon: Icons.upload_file_outlined,
+          text: 'Next, upload the vehicle documents and submit them for admin review.',
+        ),
+    ];
   }
 }
