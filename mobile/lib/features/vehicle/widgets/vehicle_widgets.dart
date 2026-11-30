@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_components.dart';
 
 /// Coloured chip for NOT_SUBMITTED / PENDING / APPROVED / REJECTED (and document statuses).
@@ -74,6 +75,45 @@ class SeatStepper extends StatelessWidget {
           IconButton.outlined(
             icon: const Icon(Icons.add),
             onPressed: value < max ? () => onChanged(value + 1) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An icon for each vehicle type.
+IconData vehicleTypeIcon(String type) => switch (type) {
+      'MOTORBIKE' => Icons.two_wheeler,
+      'THREE_WHEELER' => Icons.electric_rickshaw,
+      'VAN' || 'MINIBUS' => Icons.airport_shuttle,
+      'BUS' => Icons.directions_bus,
+      'PICKUP' || 'LORRY' => Icons.local_shipping,
+      _ => Icons.directions_car,
+    };
+
+/// A coloured box with an icon and a short message, such as a rejection reason.
+class VehicleNotice extends StatelessWidget {
+  const VehicleNotice({super.key, required this.tone, required this.icon, required this.text});
+  final StatusTone tone;
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppStatusColors.of(context, tone);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(color: colors.background, borderRadius: BorderRadius.circular(AppRadius.md)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: colors.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.foreground)),
           ),
         ],
       ),

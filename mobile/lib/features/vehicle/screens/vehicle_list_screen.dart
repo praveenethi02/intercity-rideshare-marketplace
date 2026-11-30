@@ -9,16 +9,6 @@ import '../widgets/vehicle_widgets.dart';
 
 const kMaxVehicles = 3; // same limit as the API
 
-/// An icon for each vehicle type.
-IconData vehicleTypeIcon(String type) => switch (type) {
-      'MOTORBIKE' => Icons.two_wheeler,
-      'THREE_WHEELER' => Icons.electric_rickshaw,
-      'VAN' || 'MINIBUS' => Icons.airport_shuttle,
-      'BUS' => Icons.directions_bus,
-      'PICKUP' || 'LORRY' => Icons.local_shipping,
-      _ => Icons.directions_car,
-    };
-
 /// SCRUM-48 / SCRUM-56 / SCRUM-300: "My vehicles" with status badges and the active toggle.
 class VehicleListScreen extends StatefulWidget {
   const VehicleListScreen({super.key, required this.api});
@@ -183,9 +173,9 @@ class _VehicleCardState extends State<_VehicleCard> {
             ],
           ),
           if (v.verificationStatus == 'REJECTED' && v.rejectionReason != null)
-            _Notice(tone: StatusTone.danger, icon: Icons.error_outline, text: 'Rejected: ${v.rejectionReason}'),
+            VehicleNotice(tone: StatusTone.danger, icon: Icons.error_outline, text: 'Rejected: ${v.rejectionReason}'),
           if (!v.isUsableForTrips)
-            const _Notice(
+            const VehicleNotice(
               tone: StatusTone.warning,
               icon: Icons.info_outline,
               text: 'This vehicle cannot be used for trips until it is approved and active.',
@@ -248,35 +238,6 @@ class _Plate extends StatelessWidget {
       child: Text(
         number,
         style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
-      ),
-    );
-  }
-}
-
-/// A tinted note inside the card, such as why the vehicle cannot be used yet.
-class _Notice extends StatelessWidget {
-  const _Notice({required this.tone, required this.icon, required this.text});
-  final StatusTone tone;
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppStatusColors.of(context, tone);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: AppSpacing.md),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(color: colors.background, borderRadius: BorderRadius.circular(AppRadius.md)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: colors.foreground),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.foreground)),
-          ),
-        ],
       ),
     );
   }
