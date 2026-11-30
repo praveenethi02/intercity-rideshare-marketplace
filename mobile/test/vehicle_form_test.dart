@@ -70,8 +70,8 @@ class _Server {
       });
 }
 
-Future<void> _pump(WidgetTester tester, _Server server, {String? vehicleId}) async {
-  tester.view.physicalSize = const Size(800, 2400);
+Future<void> _pump(WidgetTester tester, _Server server, {String? vehicleId, double width = 800}) async {
+  tester.view.physicalSize = Size(width, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final api = VehicleApi(ApiClient(baseUrl: 'http://test/api/v1', tokenProvider: () async => 't', httpClient: server.client));
@@ -95,7 +95,15 @@ Future<void> _fillRest(WidgetTester tester) async {
   await tester.enterText(find.widgetWithText(TextFormField, 'Colour'), 'White');
 }
 
+Future<void> _next(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+  await tester.pumpAndSettle();
+}
+
+/// Step 1 -> Capacity -> Review, then "Add vehicle".
 Future<void> _save(WidgetTester tester) async {
+  await _next(tester);
+  await _next(tester);
   await tester.tap(find.widgetWithText(FilledButton, 'Add vehicle'));
   await tester.pumpAndSettle();
 }
@@ -151,14 +159,15 @@ void main() {
     expect(body['model'], 'Every');
   });
 
-  testWidgets('asks for a brand and model before saving', (tester) async {
+  testWidgets('asks for a brand and model before the next step', (tester) async {
     final server = _Server();
     await _pump(tester, server);
 
     await _fillRest(tester);
-    await _save(tester);
+    await _next(tester);
 
     expect(find.text('Choose a brand'), findsWidgets);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
     expect(server.sent, isEmpty);
   });
 
@@ -167,7 +176,8 @@ void main() {
     await _pump(tester, server);
 
     await _choose(tester, 'Brand', 'Toyota');
-    await _choose(tester, 'Vehicle type', 'Three-wheeler (2-4 seats)');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Three-wheeler'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Toyota'), findsNothing);
     await _choose(tester, 'Brand', 'Bajaj');
@@ -196,5 +206,100 @@ void main() {
     expect(find.text('Toyota'), findsOneWidget);
     expect(find.text('Axio'), findsOneWidget);
     expect(find.text('Other (type the name)'), findsNothing);
+  });
+  group('steps', () {
+    Future<void> fillStep1(WidgetTester tester) async {
+      await _choose(tester, 'Brand', 'Toyota');
+      await _choose(tester, 'Model', 'Premio');
+      await _fillRest(tester);
+    }
+
+    testWidgets('Next checks only this step, and Back keeps what was typed', (tester) async {
+      await _pump(tester, _Server());
+      await fillStep1(tester);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Year'), '1950');
+      await _next(tester);
+      expect(find.textContaining('Enter a year between'), findsOneWidget);
+      expect(find.text('Step 1 of 3'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'Year'), '2016');
+      await _next(tester);
+      expect(find.text('Step 2 of 3'), findsOneWidget);
+      expect(find.text('Total seats'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Step 1 of 3'), findsOneWidget);
+      expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Plate number')).controller!.text,
+          'WP CAB-1234');
+      expect(find.text('Premio'), findsOneWidget);
+    });
+
+    testWidgets('the review step shows a summary and can go back to a step', (tester) async {
+      await _pump(tester, _Server());
+      await fillStep1(tester);
+      await _next(tester);
+      await _next(tester);
+
+      expect(find.text('Step 3 of 3'), findsOneWidget);
+      expect(find.text('Toyota Premio (2016)'), findsOneWidget);
+      expect(find.text('Car · White'), findsOneWidget);
+      expect(find.text('WP CAB-1234'), findsOneWidget);
+      expect(find.text('None'), findsOneWidget, reason: 'no cargo');
+      expect(find.textContaining('upload the vehicle documents'), findsOneWidget);
+
+      await tester.tap(find.text('Edit capacity'));
+      await tester.pumpAndSettle();
+      expect(find.text('Step 2 of 3'), findsOneWidget);
+    });
+
+    testWidgets('the app bar back arrow goes to the step before', (tester) async {
+      final server = _Server();
+      final api = VehicleApi(
+          ApiClient(baseUrl: 'http://test/api/v1', tokenProvider: () async => 't', httpClient: server.client));
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VehicleFormScreen(api: api))),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await fillStep1(tester);
+      await _next(tester);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Step 1 of 3'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(VehicleFormScreen), findsNothing, reason: 'back on step 1 leaves the form');
+    });
+
+    testWidgets('warns on review when an approved vehicle changes its plate', (tester) async {
+      final approved = {..._vehicle('Toyota', 'Axio'), 'verificationStatus': 'APPROVED'};
+      await _pump(tester, _Server(existing: approved), vehicleId: 'v1');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Plate number'), 'WP CAB-9999');
+      await _next(tester);
+      await _next(tester);
+
+      expect(find.text('These changes send the vehicle back to admin review.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Save changes'), findsOneWidget);
+    });
+
+    testWidgets('every step fits a 320 px wide screen', (tester) async {
+      await _pump(tester, _Server(), width: 320);
+      await fillStep1(tester);
+      expect(tester.takeException(), isNull);
+      await _next(tester);
+      expect(tester.takeException(), isNull);
+      await _next(tester);
+      expect(find.text('Step 3 of 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
