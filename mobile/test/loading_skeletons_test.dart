@@ -245,7 +245,7 @@ void main() {
     testWidgets('VehicleDocumentsScreen', (tester) async {
       final server = _SlowServer((_) => []);
       await _expectSkeletonThenContent(tester, server, VehicleDocumentsScreen(api: _vehicles(server), vehicleId: 'v1'),
-          skeleton: SkeletonList, content: find.textContaining('required document(s) still needed'));
+      skeleton: SkeletonList, content: find.text('0 of 4 required documents'));
     });
 
     testWidgets('VehicleVerificationScreen', (tester) async {
