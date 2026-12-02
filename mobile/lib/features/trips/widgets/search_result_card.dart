@@ -20,8 +20,9 @@ String seatsLeftLabel(int available, int? offered) {
 /// 120.0 -> "120 kg", 12.5 -> "12.5 kg"
 String formatKg(double kg) => kg == kg.roundToDouble() ? '${kg.round()} kg' : '${kg.toStringAsFixed(1)} kg';
 
-/// One trip in the passenger's search results (SCRUM-67, SCRUM-74): pickup and arrival time,
-/// the passenger's part of the route, price per seat, seats left and cargo space.
+/// One trip in the passenger's search results (SCRUM-67, SCRUM-74, SCRUM-300): pickup and arrival
+/// time, the passenger's part of the route, the driver and their rating, price per seat, seats left
+/// and cargo space.
 class TripResultCard extends StatelessWidget {
   final TripSearchResult result;
   final int seats;
@@ -69,6 +70,11 @@ class TripResultCard extends StatelessWidget {
             Text(isAuction ? 'starting bid / seat' : 'per seat', style: muted),
           ]),
         ]),
+        // Full card width, so a long name still has room next to the rating.
+        if (r.driver != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _DriverLine(driver: r.driver!),
+        ],
         const SizedBox(height: AppSpacing.md),
         Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
           fitBadge(AppBadge(
@@ -97,5 +103,40 @@ class TripResultCard extends StatelessWidget {
           Text('Total for $seats seats: ${formatLkr(r.segmentPriceCents * seats)}', style: muted),
       ]),
     );
+  }
+}
+
+/// A small circle with the driver's first letter, their name and a star rating.
+class _DriverLine extends StatelessWidget {
+  const _DriverLine({required this.driver});
+  final SearchDriver driver;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brand = AppStatusColors.of(context, StatusTone.info);
+    final star = AppStatusColors.of(context, StatusTone.warning).foreground;
+    final rated = driver.ratingCount > 0;
+    return Row(children: [
+      CircleAvatar(
+        radius: 12,
+        backgroundColor: brand.background,
+        child: Text(driver.initial, style: theme.textTheme.labelMedium?.copyWith(color: brand.foreground)),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Flexible(
+        child: Text(driver.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Icon(rated ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: star),
+      const SizedBox(width: 2),
+      Text(
+        driver.ratingLabel,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: rated ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+          fontWeight: rated ? FontWeight.w600 : null,
+        ),
+      ),
+    ]);
   }
 }

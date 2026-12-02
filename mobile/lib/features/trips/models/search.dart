@@ -149,6 +149,27 @@ class SearchQuery {
       };
 }
 
+/// Who drives a search result, for the result card (SCRUM-300).
+class SearchDriver {
+  final String name;
+  final double averageRating;
+  final int ratingCount;
+
+  const SearchDriver({required this.name, this.averageRating = 0, this.ratingCount = 0});
+
+  factory SearchDriver.fromJson(Map<String, dynamic> j) => SearchDriver(
+        name: (j['name'] as String?) ?? 'Driver',
+        averageRating: ((j['averageRating'] as num?) ?? 0).toDouble(),
+        ratingCount: (j['ratingCount'] as int?) ?? 0,
+      );
+
+  /// "Kasun Perera" -> "K"
+  String get initial => name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+
+  /// "4.7 (12)", or "New driver" before the first rating.
+  String get ratingLabel => ratingCount == 0 ? 'New driver' : '${averageRating.toStringAsFixed(1)} ($ratingCount)';
+}
+
 class TripSearchResult {
   final String tripId;
   final String driverId;
@@ -172,6 +193,9 @@ class TripSearchResult {
   /// Cargo the trip can take, in kg (null when it takes no cargo).
   final double? cargoCapacityKg;
 
+  /// The driver's name and rating (null from older servers).
+  final SearchDriver? driver;
+
   const TripSearchResult({
     required this.tripId,
     required this.driverId,
@@ -188,6 +212,7 @@ class TripSearchResult {
     this.seatsOffered,
     this.estimatedArrivalTime,
     this.cargoCapacityKg,
+    this.driver,
   });
 
   factory TripSearchResult.fromJson(Map<String, dynamic> j) {
@@ -209,6 +234,7 @@ class TripSearchResult {
       seatsOffered: j['seatsOffered'] as int?,
       estimatedArrivalTime: _toLocalOrNull(j['estimatedArrivalAt']),
       cargoCapacityKg: _toDoubleOrNull(j['cargoCapacityKg']),
+      driver: j['driver'] == null ? null : SearchDriver.fromJson(j['driver'] as Map<String, dynamic>),
     );
   }
 
