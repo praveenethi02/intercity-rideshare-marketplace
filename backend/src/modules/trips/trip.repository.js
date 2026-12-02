@@ -166,6 +166,7 @@ async function listForDriver(driverUserId, { status = null, page, limit }, clien
 /**
  * Scheduled (trip, pickup stop, drop stop) pairs where the pickup is inside fromBox, the drop
  * is inside toBox and comes later on the route. The service then checks exact distances.
+ * Each row also has the driver's name and rating, so result cards need no extra request.
  * excludeDriverId leaves out the searching user's own trips. allowsCargo and minCargoKg keep
  * only trips that take parcels (minCargoKg: with at least that capacity).
  */
@@ -189,10 +190,14 @@ async function searchCandidates(
             o.stop_order AS from_order, o.name AS from_name, o.lat AS from_lat, o.lng AS from_lng,
             o.distance_from_start_m AS from_m, o.planned_at AS from_at,
             d.stop_order AS to_order, d.name AS to_name, d.lat AS to_lat, d.lng AS to_lng,
-            d.distance_from_start_m AS to_m, d.planned_at AS to_at
+            d.distance_from_start_m AS to_m, d.planned_at AS to_at,
+            u.full_name AS driver_name, dp.rating_avg::float8 AS driver_rating_avg,
+            dp.rating_count AS driver_rating_count
      FROM trips t
      JOIN trip_stops o ON o.trip_id = t.id
      JOIN trip_stops d ON d.trip_id = t.id AND d.stop_order > o.stop_order
+     JOIN users u ON u.id = t.driver_user_id
+     LEFT JOIN driver_profiles dp ON dp.user_id = t.driver_user_id
      WHERE t.status = 'SCHEDULED'
        AND t.departure_at >= $1::timestamptz AND t.departure_at < $2::timestamptz
        AND t.departure_at > now()

@@ -590,6 +590,26 @@ describe('seat and cargo capacity (SCRUM-71, SCRUM-74)', () => {
     expect((await get(`/trips/${cargo.id}`, passenger.token)).body.data.trip.cargoCapacityKg).toBe(120.5);
   });
 
+  test("search results show the driver's name and rating (SCRUM-300)", async () => {
+    const rated = await signedInDriver();
+    const fresh = await signedInDriver();
+    await db.query('UPDATE users SET full_name = $2 WHERE id = $1', [rated.user.id, 'Kasun Perera']);
+    await db.query('UPDATE driver_profiles SET rating_avg = 4.67, rating_count = 3 WHERE user_id = $1', [
+      rated.user.id,
+    ]);
+    const departureAt = inHours(26);
+    const ratedTrip = await publishedTrip(rated.token, { departureAt });
+    const freshTrip = await publishedTrip(fresh.token, { departureAt: inHours(27) });
+    const passenger = await signedInPassenger();
+
+    const res = await kadawathaToKegalle(passenger.token, departureAt);
+    const byId = Object.fromEntries(res.body.data.results.map((r) => [r.tripId, r]));
+
+    expect(byId[ratedTrip.id].driver).toEqual({ name: 'Kasun Perera', averageRating: 4.67, ratingCount: 3 });
+    expect(byId[freshTrip.id].driver).toMatchObject({ averageRating: 0, ratingCount: 0 });
+    expect(typeof byId[freshTrip.id].driver.name).toBe('string');
+  });
+
   test('availability lists seats offered, cargo and free seats on each leg of the part', async () => {
     const driver = await cargoDriver();
     const trip = await publishedTrip(driver.token, {
