@@ -56,6 +56,10 @@ filtered matches and every page uses the same order:
 Each result also has `seatsOffered`, `estimatedArrivalAt` (end of the whole trip, or null) and
 `cargoCapacityKg` (a number, or null when the trip takes no cargo).
 
+Each result also has `driver` (SCRUM-300): `{ name, averageRating, ratingCount }`, so the app can show
+who drives and their rating on the result card without loading each driver's profile.
+`averageRating` is 0 when `ratingCount` is 0.
+
 **GET `/trips/:id`** also returns `vehicle` (SCRUM-70): `{ type, make, model, year, color }`, or `null`
 if the vehicle row is missing. It never has the plate number, document or verification data. Only this
 endpoint has it: the lists, search and the create, edit and status responses do not. The driver's

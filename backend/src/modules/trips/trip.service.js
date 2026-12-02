@@ -345,6 +345,12 @@ async function searchTrips(query, viewerId = null) {
     const result = {
       tripId: c.trip_id,
       driverId: c.driver_user_id,
+      // SCRUM-300: shown on the search result card.
+      driver: {
+        name: c.driver_name,
+        averageRating: c.driver_rating_avg ?? 0,
+        ratingCount: c.driver_rating_count ?? 0,
+      },
       vehicleId: c.vehicle_id,
       pricingMode: c.pricing_mode,
       departureAt: c.departure_at,
