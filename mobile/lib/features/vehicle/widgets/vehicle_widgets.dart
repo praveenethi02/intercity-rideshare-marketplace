@@ -180,3 +180,102 @@ class FormSteps extends StatelessWidget {
     );
   }
 }
+
+/// Where a step in [ProgressSteps] is.
+enum ProgressStepState { done, current, failed, waiting }
+
+/// One row in [ProgressSteps], such as "Required documents".
+class ProgressStep {
+  const ProgressStep(this.title, this.subtitle, this.state);
+  final String title;
+  final String subtitle;
+  final ProgressStepState state;
+}
+
+/// A vertical list of steps joined by a line: done steps get a tick, the current one is highlighted.
+class ProgressSteps extends StatelessWidget {
+  const ProgressSteps({super.key, required this.steps});
+  final List<ProgressStep> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < steps.length; i++) _row(context, i, steps[i], last: i == steps.length - 1),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, int index, ProgressStep step, {required bool last}) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final waiting = step.state == ProgressStepState.waiting;
+    final tone = switch (step.state) {
+      ProgressStepState.done => StatusTone.success,
+      ProgressStepState.current => StatusTone.info,
+      ProgressStepState.failed => StatusTone.danger,
+      ProgressStepState.waiting => StatusTone.neutral,
+    };
+    final colors = AppStatusColors.of(context, tone);
+    final mark = switch (step.state) {
+      ProgressStepState.done => Icon(Icons.check, size: 16, color: colors.foreground),
+      ProgressStepState.failed => Icon(Icons.close, size: 16, color: colors.foreground),
+      _ => Text('${index + 1}', style: theme.textTheme.labelMedium?.copyWith(color: colors.foreground)),
+    };
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 28,
+            child: Column(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.background,
+                    shape: BoxShape.circle,
+                    border:
+                        step.state == ProgressStepState.current ? Border.all(color: colors.foreground, width: 2) : null,
+                  ),
+                  child: mark,
+                ),
+                if (!last)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                      color: step.state == ProgressStepState.done ? colors.foreground : scheme.outlineVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: AppSpacing.xs, bottom: last ? 0 : AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    step.title,
+                    style: theme.textTheme.titleSmall?.copyWith(color: waiting ? scheme.onSurfaceVariant : null),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    step.subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

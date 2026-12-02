@@ -171,6 +171,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: VehicleVerificationScreen(api: api, vehicleId: 'v1')));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Submit for review'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Submit for review'));
     await tester.pumpAndSettle();
 
