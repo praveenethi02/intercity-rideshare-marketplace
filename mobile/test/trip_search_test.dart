@@ -41,6 +41,7 @@ Map<String, dynamic> _result(
   double? cargoKg,
   String? dropAt,
   String? arrivalAt,
+  Map<String, dynamic>? driver,
   bool newFields = true,
 }) =>
     {
@@ -73,6 +74,7 @@ Map<String, dynamic> _result(
         'seatsOffered': seatsOffered,
         'estimatedArrivalAt': arrivalAt,
         'cargoCapacityKg': cargoKg,
+        'driver': driver,
       },
     };
 
@@ -274,6 +276,7 @@ void main() {
       expect(r.estimatedArrivalTime, DateTime.parse('2026-11-27T04:00:00.000Z').toLocal());
 
       final old = TripSearchResult.fromJson(_result('t1', newFields: false));
+      expect(old.driver, isNull);
       expect(old.seatsOffered, isNull);
       expect(old.cargoCapacityKg, isNull);
       expect(old.estimatedArrivalTime, isNull);
@@ -553,10 +556,43 @@ void main() {
     });
 
     testWidgets('fits a 320 px wide screen', (tester) async {
-      final r = TripSearchResult.fromJson(_result('t1', cargo: true, cargoKg: 1250.5, price: 12345600));
+      final r = TripSearchResult.fromJson(_result(
+        't1',
+        cargo: true,
+        cargoKg: 1250.5,
+        price: 12345600,
+        driver: {'name': 'Wickramasinghe Arachchige Don Sunil', 'averageRating': 4.86, 'ratingCount': 1234},
+      ));
       await pumpCard(tester, r, width: 320);
       expect(tester.takeException(), isNull);
       expect(find.text('Cargo up to 1250.5 kg'), findsOneWidget);
+      expect(find.text('4.9 (1234)'), findsOneWidget);
+    });
+
+    testWidgets("shows the driver's name and rating (SCRUM-300)", (tester) async {
+      final r = TripSearchResult.fromJson(
+        _result('t1', driver: {'name': 'kasun Perera', 'averageRating': 4.67, 'ratingCount': 3}),
+      );
+      await pumpCard(tester, r);
+      expect(find.text('kasun Perera'), findsOneWidget);
+      expect(find.text('K'), findsOneWidget);
+      expect(find.text('4.7 (3)'), findsOneWidget);
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    });
+
+    testWidgets('a driver with no ratings is shown as a new driver', (tester) async {
+      final r = TripSearchResult.fromJson(
+        _result('t1', driver: {'name': 'Nimal', 'averageRating': 0, 'ratingCount': 0}),
+      );
+      await pumpCard(tester, r);
+      expect(find.text('New driver'), findsOneWidget);
+      expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+    });
+
+    testWidgets('an older server without driver details shows no driver line', (tester) async {
+      await pumpCard(tester, TripSearchResult.fromJson(_result('t1', newFields: false)));
+      expect(find.byType(CircleAvatar), findsNothing);
+      expect(find.textContaining('New driver'), findsNothing);
     });
   });
 
