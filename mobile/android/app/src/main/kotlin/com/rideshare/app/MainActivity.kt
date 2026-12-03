@@ -1,4 +1,4 @@
-package com.example.rideshare_mobile
+package com.rideshare.app
 
 import io.flutter.embedding.android.FlutterActivity
 
