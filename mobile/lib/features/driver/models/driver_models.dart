@@ -127,6 +127,9 @@ class DriverEarnings {
   final int pendingPayout;
   final int completedTrips;
 
+  /// Months with at least one completed trip, oldest first.
+  final List<EarningsMonth> monthly;
+
   const DriverEarnings({
     required this.currency,
     required this.seatEarnings,
@@ -135,6 +138,7 @@ class DriverEarnings {
     required this.paidOut,
     required this.pendingPayout,
     required this.completedTrips,
+    this.monthly = const [],
   });
 
   factory DriverEarnings.fromJson(Map<String, dynamic> j) => DriverEarnings(
@@ -145,7 +149,37 @@ class DriverEarnings {
         paidOut: j['paidOut'] as int,
         pendingPayout: j['pendingPayout'] as int,
         completedTrips: j['completedTrips'] as int,
+        monthly: ((j['monthly'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(EarningsMonth.fromJson)
+            .toList(),
       );
+}
+
+/// One month of a driver's earnings (SCRUM-45). Money is LKR cents.
+class EarningsMonth {
+  final int year;
+  final int month;
+  final int seatEarnings;
+  final int completedTrips;
+
+  const EarningsMonth({
+    required this.year,
+    required this.month,
+    required this.seatEarnings,
+    required this.completedTrips,
+  });
+
+  /// Reads `{ "month": "2026-03", "seatEarnings": 120000, "completedTrips": 2 }`.
+  factory EarningsMonth.fromJson(Map<String, dynamic> j) {
+    final parts = (j['month'] as String).split('-');
+    return EarningsMonth(
+      year: int.parse(parts[0]),
+      month: int.parse(parts[1]),
+      seatEarnings: j['seatEarnings'] as int,
+      completedTrips: j['completedTrips'] as int,
+    );
+  }
 }
 
 class DriverTripSummary {

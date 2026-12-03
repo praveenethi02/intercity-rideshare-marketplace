@@ -216,17 +216,24 @@ async function listTrips(driver, query) {
 }
 
 // SCRUM-45: the amounts stay at zero until settled payments exist (payments module, Sprint 6).
+/**
+ * SCRUM-45: seat earnings are the confirmed bookings on completed trips, in LKR cents.
+ * Cargo, fees and payouts stay at 0 until the cargo and payments modules exist.
+ */
 async function getEarnings(driver, { from, to }) {
+  const monthly = await driverRepository.earningsByMonth(driver.user_id, { from, to });
+  const total = (key) => monthly.reduce((sum, month) => sum + month[key], 0);
   return {
     currency: 'LKR',
-    seatEarnings: 0,
+    seatEarnings: total('seatEarnings'),
     cargoEarnings: 0,
     platformFees: 0,
     paidOut: 0,
     pendingPayout: 0,
-    completedTrips: await driverRepository.countCompletedTrips(driver.user_id, { from, to }),
+    completedTrips: total('completedTrips'),
     periodFrom: from ?? null,
     periodTo: to ?? null,
+    monthly,
   };
 }
 
