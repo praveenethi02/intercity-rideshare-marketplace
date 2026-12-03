@@ -16,6 +16,7 @@ For the PM to merge into `docs/api/openapi.yaml`. All paths start with `/api/v1`
 | GET | `/drivers/me/earnings` | Driver | SCRUM-45 | `earnings` |
 | GET | `/admin/verifications` | Admin | SCRUM-43 | `verifications`, with paging in `meta` |
 | PATCH | `/admin/verifications/:id` | Admin | SCRUM-43 | `verification` |
+| GET | `/admin/drivers/:id` | Admin | SCRUM-47 | `driver`, with `accountStatus` |
 | PATCH | `/admin/drivers/:id/account-status` | Admin | SCRUM-47 | `driver` |
 | GET | `/files/:key` | Signed link | SCRUM-40, 41 | The file |
 
@@ -63,7 +64,7 @@ A driver's `id` is their user id.
 
 - Successful responses wrap the result in a named key (`data.driver`), matching the merged users and admin endpoints.
 - Validation errors use 422, matching the merged backend.
-- Added: `PATCH /admin/drivers/:id/account-status`, `GET /files/:key`, the optional registration and contact fields, `accountStatus`, `ratingCount`, `verifiedAt`, `missingDocuments`.
+- Added: `GET /admin/drivers/:id`, `PATCH /admin/drivers/:id/account-status`, `GET /files/:key`, the optional registration and contact fields, `accountStatus`, `ratingCount`, `verifiedAt`, `missingDocuments`.
 - Earnings adds `currency`, `completedTrips`, `periodFrom`, `periodTo` and `monthly`. Amounts are in LKR cents.
   - `seatEarnings` is the total of the confirmed bookings on the driver's completed trips in the period.
   - `monthly` lists `{ month: "YYYY-MM", completedTrips, seatEarnings }`, oldest first, for months with at least one completed trip.

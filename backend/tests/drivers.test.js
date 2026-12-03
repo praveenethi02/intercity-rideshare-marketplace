@@ -558,6 +558,24 @@ describe('driver account status (SCRUM-47)', () => {
     expect(await driverService.isDriverEligible(driver.id)).toBe(true);
   });
 
+  test('admins can read a driver with their account status', async () => {
+    const admin = await signedInAdmin();
+    const driver = await approvedDriver(admin.token);
+    await patch(url(driver.id), admin.token, { status: 'DEACTIVATED', reason: 'Left the platform' });
+
+    const res = await get(`/admin/drivers/${driver.id}`, admin.token);
+    expect(res.status).toBe(200);
+    expect(res.body.data.driver).toMatchObject({
+      id: driver.id,
+      verification: 'APPROVED',
+      accountStatus: 'DEACTIVATED',
+    });
+
+    expect((await get(`/admin/drivers/${driver.id}`, driver.token)).status).toBe(403);
+    const missing = await get('/admin/drivers/00000000-0000-4000-8000-000000000000', admin.token);
+    expect(missing.status).toBe(404);
+  });
+
   test('a driver who is not approved is not eligible', async () => {
     const driver = await newDriver();
 

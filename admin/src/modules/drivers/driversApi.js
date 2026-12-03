@@ -15,6 +15,13 @@ const getUser = (id, signal) =>
     .then((res) => res.data.data.user)
     .catch(() => null);
 
+// The admin view of a driver, with their account status (SCRUM-47).
+const getDriver = (id, signal) =>
+  api
+    .get(`/admin/drivers/${id}`, { signal })
+    .then((res) => res.data.data.driver)
+    .catch(() => null);
+
 const getPublicProfile = (id, signal) =>
   api
     .get(`/drivers/${id}`, { signal })
@@ -48,14 +55,19 @@ export const driversApi = {
   async getReview(id, signal) {
     const verification = await findVerification(id, signal);
     if (!verification) return null;
-    const [user, profile] = await Promise.all([
+    const [user, profile, driver] = await Promise.all([
       getUser(verification.subjectId, signal),
       getPublicProfile(verification.subjectId, signal),
+      getDriver(verification.subjectId, signal),
     ]);
-    return { verification, user, profile };
+    return { verification, user, profile, driver };
   },
 
   decide: (id, body) => api.patch(`${QUEUE}/${id}`, body).then(unwrap),
+
+  /** SCRUM-47: `status` is ACTIVE, SUSPENDED or DEACTIVATED; `reason` is required unless activating. */
+  setAccountStatus: (driverId, body) =>
+    api.patch(`/admin/drivers/${driverId}/account-status`, body).then(unwrap),
 };
 
 export const DOCUMENT_LABELS = {
@@ -67,6 +79,8 @@ export const DOCUMENT_LABELS = {
 };
 
 export const STATUSES = ['PENDING', 'APPROVED', 'REJECTED'];
+
+export const ACCOUNT_STATUSES = ['ACTIVE', 'SUSPENDED', 'DEACTIVATED'];
 
 export const REASON_MAX_LENGTH = 500;
 

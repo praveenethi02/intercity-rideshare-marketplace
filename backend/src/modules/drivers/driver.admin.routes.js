@@ -41,6 +41,16 @@ router.patch(
   },
 );
 
+router.get(
+  '/drivers/:id',
+  adminOnly,
+  validate({ params: schemas.driverIdParams }),
+  async (req, res) => {
+    const driver = await verificationService.getDriver(req.validated.params.id);
+    return respond(res, { message: 'Driver loaded', data: { driver } });
+  },
+);
+
 router.patch(
   '/drivers/:id/account-status',
   adminOnly,

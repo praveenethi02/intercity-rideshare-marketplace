@@ -99,4 +99,11 @@ async function setAccountStatus(admin, driverUserId, { status, reason }) {
   return toProfile(driver);
 }
 
-module.exports = { listQueue, decide, setAccountStatus };
+/** SCRUM-47: a driver's full profile for the admin, including their account status. */
+async function getDriver(driverUserId) {
+  const driver = await driverRepository.findByUserId(driverUserId);
+  if (!driver) throw new ApiError(404, 'DRIVER_NOT_FOUND', 'Driver not found');
+  return toProfile(driver);
+}
+
+module.exports = { listQueue, decide, setAccountStatus, getDriver };

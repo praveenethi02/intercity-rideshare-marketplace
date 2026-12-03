@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../../lib/api';
+import AccountStatusCard from './AccountStatusCard';
 import { DOCUMENT_LABELS, driversApi, formatDate, REASON_MAX_LENGTH } from './driversApi';
 import { StatusBadge } from './StatusBadge';
 import './drivers.css';
@@ -122,8 +123,14 @@ export default function DriverDetailPage() {
     );
   }
 
-  const { verification, user, profile } = review;
+  const { verification, user, profile, driver } = review;
   const name = user?.fullName ?? 'this driver';
+
+  const accountChanged = (result) => {
+    setNotice(result);
+    window.scrollTo({ top: 0 });
+    reload();
+  };
 
   return (
     <div className="page">
@@ -238,6 +245,8 @@ export default function DriverDetailPage() {
           )}
         </section>
       )}
+
+      <AccountStatusCard key={driver?.accountStatus} driver={driver} name={name} onChanged={accountChanged} />
     </div>
   );
 }
