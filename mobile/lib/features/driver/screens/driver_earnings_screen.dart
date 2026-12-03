@@ -4,8 +4,10 @@ import '../../../core/formatters.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../data/driver_repository.dart';
 import '../models/driver_models.dart';
+import '../widgets/earnings_chart.dart';
 
-/// SCRUM-45: earnings summary. Amounts stay at zero until the payments module exists.
+/// SCRUM-45: earnings summary with a monthly chart. Fees and payouts stay at zero until the
+/// payments module exists.
 class DriverEarningsScreen extends StatefulWidget {
   final DriverRepository repository;
   const DriverEarningsScreen({super.key, required this.repository});
@@ -80,6 +82,17 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Seat earnings by month', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 16),
+                  EarningsChart(months: e.monthly),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
                 child: Column(children: [
                   InfoRow(icon: Icons.event_seat_outlined, label: 'Seat earnings', value: formatLkr(e.seatEarnings)),
                   InfoRow(icon: Icons.inventory_2_outlined, label: 'Cargo earnings', value: formatLkr(e.cargoEarnings)),
@@ -94,7 +107,8 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Amounts will appear here once payments are available.',
+              'Seat earnings are the confirmed bookings on your completed trips. '
+              'Fees and payouts will appear here once payments are available.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ]);

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:rideshare_mobile/core/api_client.dart';
 import 'package:rideshare_mobile/features/driver/driver.dart';
 import 'package:rideshare_mobile/features/driver/widgets/driver_widgets.dart';
+import 'package:rideshare_mobile/features/driver/widgets/earnings_chart.dart';
 
 http.Response _ok(Object data, {Object? meta}) => http.Response(
       jsonEncode({'success': true, 'message': 'OK', 'data': data, 'meta': meta}),
@@ -421,6 +422,61 @@ void main() {
       expect(find.text('Seat earnings'), findsOneWidget);
       expect(find.text('Completed trips'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
+      expect(find.text('No completed trips in this period yet.'), findsOneWidget);
+    });
+
+    testWidgets('earnings chart shows a bar per month, with the empty months filled in', (tester) async {
+      final repository = _repository((_) async => _ok({
+            'earnings': {
+              'currency': 'LKR',
+              'seatEarnings': 420000,
+              'cargoEarnings': 0,
+              'platformFees': 0,
+              'paidOut': 0,
+              'pendingPayout': 0,
+              'completedTrips': 3,
+              'monthly': [
+                {'month': '2026-01', 'completedTrips': 1, 'seatEarnings': 300000},
+                {'month': '2026-03', 'completedTrips': 2, 'seatEarnings': 120000},
+              ],
+            },
+          }));
+
+      await _show(tester, DriverEarningsScreen(repository: repository));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Seat earnings by month'), findsOneWidget);
+      expect(find.text('LKR 4,200'), findsOneWidget);
+      for (final month in ['Jan', 'Feb', 'Mar']) {
+        expect(find.text(month), findsOneWidget);
+      }
+      expect(find.text('3k'), findsOneWidget);
+      expect(find.text('1.2k'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget); // February
+
+      double barHeight(int month) =>
+          tester.getSize(find.byKey(ValueKey('earnings-bar-2026-$month'))).height;
+      expect(barHeight(1), greaterThan(barHeight(3)));
+      expect(barHeight(3), greaterThan(barHeight(2)));
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      expect(find.bySemanticsLabel('Jan 2026: LKR 3,000, 1 completed trip'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    test('the chart keeps the latest six months and shortens amounts', () {
+      final months = EarningsChart.withGapsFilled(const [
+        EarningsMonth(year: 2025, month: 10, seatEarnings: 100, completedTrips: 1),
+        EarningsMonth(year: 2026, month: 5, seatEarnings: 200, completedTrips: 1),
+      ]);
+      expect(months.map((m) => '${m.year}-${m.month}'), ['2025-12', '2026-1', '2026-2', '2026-3', '2026-4', '2026-5']);
+      expect(months.last.seatEarnings, 200);
+      expect(EarningsChart.withGapsFilled(const []), isEmpty);
+
+      expect(EarningsChart.compactLkr(45000), '450');
+      expect(EarningsChart.compactLkr(250000), '2.5k');
+      expect(EarningsChart.compactLkr(2500000), '25k');
+      expect(EarningsChart.compactLkr(150000000), '1.5M');
     });
 
     testWidgets('trip history filters by status', (tester) async {
