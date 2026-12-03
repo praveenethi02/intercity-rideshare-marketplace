@@ -179,6 +179,39 @@ async function tripsTableExists(client = db) {
   return rows[0].present;
 }
 
+/**
+ * SCRUM-45: completed trips and their confirmed seat bookings, one row per month ("YYYY-MM"),
+ * oldest first. Months with no completed trips are left out.
+ */
+async function earningsByMonth(userId, { from = null, to = null } = {}, client = db) {
+  if (!(await tripsTableExists(client))) return [];
+  const { rows: present } = await client.query(
+    "SELECT to_regclass('public.bookings') IS NOT NULL AS present",
+  );
+  const seatTotals = present[0].present
+    ? `SELECT trip_id, sum(total_cents) AS cents FROM bookings
+       WHERE status = 'CONFIRMED' GROUP BY trip_id`
+    : 'SELECT NULL::uuid AS trip_id, 0::bigint AS cents WHERE false';
+  const { rows } = await client.query(
+    `SELECT to_char(t.completed_at, 'YYYY-MM') AS month,
+            count(*)::int AS completed_trips,
+            COALESCE(sum(s.cents), 0)::bigint AS seat_cents
+     FROM trips t
+     LEFT JOIN (${seatTotals}) s ON s.trip_id = t.id
+     WHERE t.driver_user_id = $1 AND t.status::text = 'COMPLETED'
+       AND ($2::date IS NULL OR t.completed_at >= $2::date)
+       AND ($3::date IS NULL OR t.completed_at < $3::date + 1)
+     GROUP BY 1
+     ORDER BY 1`,
+    [userId, from, to],
+  );
+  return rows.map((row) => ({
+    month: row.month,
+    completedTrips: row.completed_trips,
+    seatEarnings: Number(row.seat_cents),
+  }));
+}
+
 async function countCompletedTrips(userId, { from = null, to = null } = {}, client = db) {
   if (!(await tripsTableExists(client))) return 0;
   const { rows } = await client.query(
@@ -235,6 +268,7 @@ module.exports = {
   findPublicProfile,
   isEligible,
   countCompletedTrips,
+  earningsByMonth,
   listTrips,
   writeAudit,
 };

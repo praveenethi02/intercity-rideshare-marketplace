@@ -64,7 +64,10 @@ A driver's `id` is their user id.
 - Successful responses wrap the result in a named key (`data.driver`), matching the merged users and admin endpoints.
 - Validation errors use 422, matching the merged backend.
 - Added: `PATCH /admin/drivers/:id/account-status`, `GET /files/:key`, the optional registration and contact fields, `accountStatus`, `ratingCount`, `verifiedAt`, `missingDocuments`.
-- Earnings adds `currency`, `completedTrips`, `periodFrom` and `periodTo`. The amounts stay at 0 until the payments module exists.
+- Earnings adds `currency`, `completedTrips`, `periodFrom`, `periodTo` and `monthly`. Amounts are in LKR cents.
+  - `seatEarnings` is the total of the confirmed bookings on the driver's completed trips in the period.
+  - `monthly` lists `{ month: "YYYY-MM", completedTrips, seatEarnings }`, oldest first, for months with at least one completed trip.
+  - `cargoEarnings`, `platformFees`, `paidOut` and `pendingPayout` stay at 0 until the cargo and payments modules exist.
 - Trip history uses the team contract's trip fields rather than the spec's `Trip` schema, and returns an empty list until the trip module adds its table.
 
 ## For other modules

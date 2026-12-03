@@ -599,6 +599,7 @@ describe('a driver with no trips (SCRUM-44, SCRUM-45)', () => {
       completedTrips: 0,
       periodFrom: null,
       periodTo: null,
+      monthly: [],
     });
   });
 });
@@ -610,9 +611,22 @@ describe('with the trips table (SCRUM-44, SCRUM-45)', () => {
     db.query(
       `INSERT INTO trips (driver_user_id, vehicle_id, pricing_mode, origin_name, destination_name,
          departure_at, seats_offered, seats_available, base_price_cents, distance_m, status, completed_at)
-       VALUES ($1, gen_random_uuid(), 'AUCTION', 'Kandy', 'Colombo', $2, 3, 3, 150000, 116000, $3, $4)`,
+       VALUES ($1, gen_random_uuid(), 'AUCTION', 'Kandy', 'Colombo', $2, 3, 3, 150000, 116000, $3, $4)
+       RETURNING id`,
       [driverId, departure, status, completedAt],
     );
+  let bookingNumber = 0;
+  const addBooking = (tripId, passengerId, seats, pricePerSeatCents, status = 'CONFIRMED') => {
+    bookingNumber += 1;
+    return db.query(
+      `INSERT INTO bookings (reference, trip_id, passenger_user_id, from_stop, to_stop, seats,
+         price_per_seat_cents, total_cents, status, cancelled_at)
+       VALUES ($1, $2, $3, 0, 1, $4::int, $5::int, $4::int * $5::int, $6::text,
+         CASE WHEN $6::text = 'CANCELLED' THEN now() END)`,
+      [`BK-TEST${String(bookingNumber).padStart(2, '0')}`, tripId, passengerId, seats, pricePerSeatCents, status],
+    );
+  };
+  const tripId = (result) => result.rows[0].id;
 
   test('lists only my trips, newest first, with a status filter and paging', async () => {
     const driver = await newDriver();
@@ -657,5 +671,36 @@ describe('with the trips table (SCRUM-44, SCRUM-45)', () => {
     const backwards = await get('/drivers/me/earnings?from=2026-02-02&to=2026-02-01', driver.token);
     expect(backwards.status).toBe(422);
     expect((await get('/drivers/me/earnings?from=soon', driver.token)).status).toBe(422);
+  });
+
+  test('seat earnings add up confirmed bookings on completed trips, month by month', async () => {
+    const driver = await newDriver();
+    const passenger = await newDriver();
+    const january = tripId(await addTrip(driver.id, '2026-01-10T08:00:00Z', 'COMPLETED', '2026-01-10T12:00:00Z'));
+    const march = tripId(await addTrip(driver.id, '2026-03-05T08:00:00Z', 'COMPLETED', '2026-03-05T12:00:00Z'));
+    await addTrip(driver.id, '2026-03-20T08:00:00Z', 'COMPLETED', '2026-03-20T12:00:00Z'); // no bookings
+    const upcoming = tripId(await addTrip(driver.id, '2026-04-01T08:00:00Z', 'SCHEDULED'));
+    await addBooking(january, passenger.id, 2, 150000);
+    await addBooking(march, passenger.id, 1, 120000);
+    await addBooking(march, driver.id, 1, 90000, 'CANCELLED');
+    await addBooking(upcoming, passenger.id, 3, 100000);
+
+    const earnings = async (query) =>
+      (await get(`/drivers/me/earnings${query}`, driver.token)).body.data.earnings;
+
+    expect(await earnings('')).toMatchObject({
+      seatEarnings: 420000,
+      completedTrips: 3,
+      monthly: [
+        { month: '2026-01', completedTrips: 1, seatEarnings: 300000 },
+        { month: '2026-03', completedTrips: 2, seatEarnings: 120000 },
+      ],
+    });
+
+    expect(await earnings('?from=2026-03-01')).toMatchObject({
+      seatEarnings: 120000,
+      completedTrips: 2,
+      monthly: [{ month: '2026-03', completedTrips: 2, seatEarnings: 120000 }],
+    });
   });
 });
