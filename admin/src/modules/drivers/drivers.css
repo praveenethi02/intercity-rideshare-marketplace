@@ -55,3 +55,4 @@
 .dr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dr-account { margin-top: 24px; }
 .dr-account p { margin: 0 0 12px; }
+.dr-account-actions { margin-top: 12px; }
