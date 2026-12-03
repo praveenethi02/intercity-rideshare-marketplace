@@ -15,6 +15,14 @@ const del = (path, token) =>
 const inHours = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
 /** Sri Lankan calendar date of a moment, as the search API expects. */
 const colomboDate = (iso) => new Date(new Date(iso).getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+/**
+ * The day after tomorrow in Sri Lanka at the given hour, so two trips on the same day stay on the
+ * same search date whatever time the tests run.
+ */
+const colomboDayAfterTomorrowAt = (hour) => {
+  const date = colomboDate(inHours(48));
+  return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+05:30`).toISOString();
+};
 
 const STOPS = [
   { name: 'Colombo Fort', lat: 6.9344, lng: 79.8428 },
@@ -560,15 +568,15 @@ describe('seat and cargo capacity (SCRUM-71, SCRUM-74)', () => {
 
   test('search results show seats offered, arrival and cargo capacity as a number', async () => {
     const driver = await cargoDriver();
-    const departureAt = inHours(26);
+    const departureAt = colomboDayAfterTomorrowAt(8);
     const cargo = await publishedTrip(driver.token, {
       vehicleId: driver.vehicleId,
       departureAt,
-      estimatedArrivalAt: inHours(30),
+      estimatedArrivalAt: colomboDayAfterTomorrowAt(12),
       allowsCargo: true,
       cargoCapacityKg: 120.5,
     });
-    const plain = await publishedTrip(driver.token, { departureAt: inHours(27) });
+    const plain = await publishedTrip(driver.token, { departureAt: colomboDayAfterTomorrowAt(9) });
     const passenger = await signedInPassenger();
 
     const res = await kadawathaToKegalle(passenger.token, departureAt);
@@ -597,9 +605,9 @@ describe('seat and cargo capacity (SCRUM-71, SCRUM-74)', () => {
     await db.query('UPDATE driver_profiles SET rating_avg = 4.67, rating_count = 3 WHERE user_id = $1', [
       rated.user.id,
     ]);
-    const departureAt = inHours(26);
+    const departureAt = colomboDayAfterTomorrowAt(8);
     const ratedTrip = await publishedTrip(rated.token, { departureAt });
-    const freshTrip = await publishedTrip(fresh.token, { departureAt: inHours(27) });
+    const freshTrip = await publishedTrip(fresh.token, { departureAt: colomboDayAfterTomorrowAt(9) });
     const passenger = await signedInPassenger();
 
     const res = await kadawathaToKegalle(passenger.token, departureAt);
