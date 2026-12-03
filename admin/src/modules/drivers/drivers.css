@@ -22,6 +22,9 @@
 .dr-badge-pending { background: var(--warn-100); color: var(--neutral-900); }
 .dr-badge-approved { background: var(--success-100); color: var(--success-600); }
 .dr-badge-rejected { background: var(--danger-100); color: var(--danger-500); }
+.dr-badge-active { background: var(--success-100); color: var(--success-600); }
+.dr-badge-suspended { background: var(--warn-100); color: var(--neutral-900); }
+.dr-badge-deactivated { background: var(--neutral-200); color: var(--neutral-900); }
 
 .dr-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
 .dr-header h1 { margin: 0; }
@@ -50,3 +53,5 @@
 .dr-reason { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-weight: 600; }
 .dr-reason textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--neutral-200); border-radius: 10px; font: inherit; font-weight: 400; resize: vertical; }
 .dr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dr-account { margin-top: 24px; }
+.dr-account p { margin: 0 0 12px; }
