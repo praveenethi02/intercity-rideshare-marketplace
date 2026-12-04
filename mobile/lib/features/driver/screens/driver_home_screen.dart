@@ -143,10 +143,12 @@ class _StatusCard extends StatelessWidget {
     return driver.verification;
   }
 
-  String get _message {
+  String _message(bool hasUsableVehicle) {
     if (driver.accountStatus != 'ACTIVE') return 'Your driver account is not active. Contact support for help.';
     if (driver.verification == 'APPROVED') {
-      return 'You are approved. Add a vehicle in My vehicles; you can offer trips once it is approved too.';
+      return hasUsableVehicle
+          ? 'You are approved and your vehicle is ready. Offer a trip from My trips.'
+          : 'You are approved. Add a vehicle in My vehicles; you can offer trips once it is approved too.';
     }
     if (driver.verification == 'REJECTED') return 'Your application needs changes before it can be approved.';
     final missing = driverDocumentTypes.length - uploaded;
@@ -159,6 +161,8 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reason = driver.rejectionReason;
+    // Set by the app once the driver has an approved, active vehicle (see main.dart).
+    final hasUsableVehicle = context.dependOnInheritedWidgetOfExactType<AppServices>()?.driverVehicleId != null;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -168,7 +172,7 @@ class _StatusCard extends StatelessWidget {
             DriverStatusChip(_chipStatus),
           ]),
           const SizedBox(height: 8),
-          Text(_message),
+          Text(_message(hasUsableVehicle)),
           if (reason != null) ...[
             const SizedBox(height: 8),
             Text('Reason from the admin: $reason', style: TextStyle(color: Theme.of(context).colorScheme.error)),

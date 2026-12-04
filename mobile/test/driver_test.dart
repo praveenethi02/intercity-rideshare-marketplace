@@ -5,9 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rideshare_mobile/core/api_client.dart';
+import 'package:rideshare_mobile/core/app_services.dart';
 import 'package:rideshare_mobile/features/driver/driver.dart';
 import 'package:rideshare_mobile/features/driver/widgets/driver_widgets.dart';
 import 'package:rideshare_mobile/features/driver/widgets/earnings_chart.dart';
+import 'package:rideshare_mobile/features/trips/trips.dart';
 
 http.Response _ok(Object data, {Object? meta}) => http.Response(
       jsonEncode({'success': true, 'message': 'OK', 'data': data, 'meta': meta}),
@@ -189,6 +191,27 @@ void main() {
 
       expect(find.text('Rejected'), findsOneWidget);
       expect(find.text('Reason from the admin: Blurry licence'), findsOneWidget);
+    });
+
+    testWidgets('an approved driver with an approved vehicle is told they can offer trips', (tester) async {
+      ApiClient api(MockClientHandler handler) =>
+          ApiClient(baseUrl: 'http://10.0.2.2:4000/api/v1', tokenProvider: () async => 'token', httpClient: MockClient(handler));
+      final repository = _repository((_) async => _ok({'driver': _driver(verification: 'APPROVED')}));
+      tester.view.physicalSize = const Size(900, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => AppServices(
+          trips: TripRepository(api((_) async => _ok({}))),
+          driverVehicleId: 'vehicle-1',
+          child: child!,
+        ),
+        home: DriverHomeScreen(repository: repository),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('You are approved and your vehicle is ready. Offer a trip from My trips.'), findsOneWidget);
+      expect(find.textContaining('Add a vehicle in My vehicles'), findsNothing);
     });
 
     testWidgets('My vehicles opens the vehicle list', (tester) async {
