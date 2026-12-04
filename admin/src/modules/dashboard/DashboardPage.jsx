@@ -64,14 +64,16 @@ export default function DashboardPage() {
           <Link className="db-task" to="/drivers?status=PENDING">
             <IdCard size={20} aria-hidden="true" />
             <span className="db-task-text">
-              <strong>{data ? data.pendingDrivers : '–'}</strong> driver requests to review
+              <strong>{data ? data.pendingDrivers : '–'}</strong> driver{' '}
+              {data?.pendingDrivers === 1 ? 'request' : 'requests'} to review
             </span>
             <ArrowRight size={18} aria-hidden="true" />
           </Link>
           <Link className="db-task" to="/vehicles?verificationStatus=PENDING">
             <Car size={20} aria-hidden="true" />
             <span className="db-task-text">
-              <strong>{data ? data.pendingVehicles : '–'}</strong> vehicles to review
+              <strong>{data ? data.pendingVehicles : '–'}</strong>{' '}
+              {data?.pendingVehicles === 1 ? 'vehicle' : 'vehicles'} to review
             </span>
             <ArrowRight size={18} aria-hidden="true" />
           </Link>
