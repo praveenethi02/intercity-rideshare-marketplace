@@ -224,7 +224,7 @@ class PillButton extends StatelessWidget {
       child: busy
           ? SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.onPrimary))
           : Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(label),
+              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
               if (arrow) ...[const SizedBox(width: AppSpacing.sm), const Icon(Icons.arrow_forward, size: 20)],
             ]),
     );
