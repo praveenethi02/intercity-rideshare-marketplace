@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/auth_service.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../widgets/auth_widgets.dart';
-import 'verify_phone_screen.dart';
+import 'create_password_screen.dart';
 
 /// Same rule as personName in the backend.
 String? validatePersonName(String? value, String label) {
@@ -12,11 +14,22 @@ String? validatePersonName(String? value, String label) {
   return name.length > 50 ? 'Use 50 characters or fewer' : null;
 }
 
-/// Everyone signs up as a passenger. Drivers register later from the Driver tab.
+String? validateOptionalEmail(String? value) {
+  final email = (value ?? '').trim();
+  return email.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email) ? null : 'Enter a valid email address';
+}
+
+/// Sign-up step 1 of 3: name, email and mobile number. Continue opens the password step.
+/// Everyone signs up as a passenger; drivers register later from the Driver tab.
 class RegisterScreen extends StatefulWidget {
   final AuthService auth;
+
+  /// Called once the code is confirmed and the new user is signed in.
   final void Function(AuthService auth) onSignedIn;
-  const RegisterScreen({super.key, required this.auth, required this.onSignedIn});
+
+  /// Opens sign in. Without it the link goes back to the screen before.
+  final VoidCallback? onSignIn;
+  const RegisterScreen({super.key, required this.auth, required this.onSignedIn, this.onSignIn});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -28,131 +41,153 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _lastName = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
-  final _password = TextEditingController();
-  final _confirm = TextEditingController();
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
-    for (final controller in [_firstName, _lastName, _phone, _email, _password, _confirm]) {
+    for (final controller in [_firstName, _lastName, _phone, _email]) {
       controller.dispose();
     }
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _continue() {
     if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final phone = _phone.text.trim();
     final email = _email.text.trim();
-    try {
-      await widget.auth.register(
-        firstName: _firstName.text.trim(),
-        lastName: _lastName.text.trim(),
-        phone: phone,
-        email: email.isEmpty ? null : email,
-        password: _password.text,
-      );
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => VerifyPhoneScreen(auth: widget.auth, phone: phone, onSignedIn: widget.onSignedIn),
-        ),
-      );
-    } catch (e) {
-      if (mounted) setState(() => _error = authErrorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final details = SignUpDetails(
+      firstName: _firstName.text.trim(),
+      lastName: _lastName.text.trim(),
+      phone: fullPhoneNumber(_phone.text),
+      // The backend rejects an empty email, so leave it out.
+      email: email.isEmpty ? null : email,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CreatePasswordScreen(auth: widget.auth, details: details, onSignedIn: widget.onSignedIn),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AuthPage(
-      title: 'Create an account',
-      subtitle: 'We will text a code to confirm your mobile number.',
-      children: [
-        Form(
-          key: _formKey,
-          child: AutofillGroup(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _firstName,
-                    autofillHints: const [AutofillHints.givenName],
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'First name'),
-                    validator: (v) => validatePersonName(v, 'first name'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _lastName,
-                    autofillHints: const [AutofillHints.familyName],
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Last name'),
-                    validator: (v) => validatePersonName(v, 'last name'),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Mobile number', hintText: '0771234567'),
-                validator: validatePhone,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Email (optional)'),
-                validator: (v) {
-                  final email = (v ?? '').trim();
-                  return email.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
-                      ? null
-                      : 'Enter a valid email address';
-                },
-              ),
-              const SizedBox(height: 16),
-              PasswordField(
-                controller: _password,
-                autofillHints: const [AutofillHints.newPassword],
-                validator: validateNewPassword,
-              ),
-              const SizedBox(height: 16),
-              PasswordField(
-                controller: _confirm,
-                label: 'Confirm password',
-                autofillHints: const [AutofillHints.newPassword],
-                validator: (v) => v == _password.text ? null : 'The passwords do not match',
-                onSubmitted: (_) => _busy ? null : _submit(),
-              ),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 20),
-        AuthError(_error),
-        BusyButton(busy: _busy, onPressed: _submit, label: 'Create account'),
-        const SizedBox(height: 12),
-        Text(
-          'Want to offer rides? After you sign up, open the Driver tab to register as a driver.',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
+    return SignUpStepPage(
+      barTitle: 'Sign up',
+      step: 1,
+      bottom: [
+        PillButton(label: 'Continue', arrow: true, onPressed: _continue),
+        AuthLinkLine(
+          text: 'Already have an account?',
+          link: 'Sign in',
+          onPressed: widget.onSignIn ?? () => Navigator.of(context).maybePop(),
         ),
       ],
+      children: [
+        const Center(child: AppMark(size: 96)),
+        const SizedBox(height: AppSpacing.sm),
+        const AuthHeading(
+          title: 'Create Your Account',
+          subtitle: 'Share rides between cities across Sri Lanka.',
+          centered: true,
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        AuthFieldTheme(
+          child: Form(
+            key: _formKey,
+            child: AutofillGroup(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: LabeledField(
+                      label: 'First name',
+                      field: TextFormField(
+                        controller: _firstName,
+                        autofillHints: const [AutofillHints.givenName],
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'First name'),
+                        validator: (v) => validatePersonName(v, 'first name'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: LabeledField(
+                      label: 'Last name',
+                      field: TextFormField(
+                        controller: _lastName,
+                        autofillHints: const [AutofillHints.familyName],
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Last name'),
+                        validator: (v) => validatePersonName(v, 'last name'),
+                      ),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: AppSpacing.lg),
+                LabeledField(
+                  label: 'Email address (optional)',
+                  field: TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Email (optional)',
+                      prefixIcon: Icon(Icons.mail_outline),
+                    ),
+                    validator: validateOptionalEmail,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                LabeledField(
+                  label: 'Mobile number',
+                  field: PhoneNumberField(controller: _phone, onSubmitted: (_) => _continue()),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A mobile number field with a fixed +94 in front. Use [fullPhoneNumber] on its text.
+class PhoneNumberField extends StatelessWidget {
+  final TextEditingController controller;
+  final ValueChanged<String>? onSubmitted;
+  final String? helperText;
+  const PhoneNumberField({
+    super.key,
+    required this.controller,
+    this.onSubmitted,
+    this.helperText = 'We will text a 6-digit code to this number.',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.phone,
+      autofillHints: const [AutofillHints.telephoneNumberNational],
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9 +-]'))],
+      textInputAction: onSubmitted == null ? TextInputAction.next : TextInputAction.done,
+      onFieldSubmitted: onSubmitted,
+      decoration: InputDecoration(
+        labelText: 'Mobile number',
+        hintText: '77 123 4567',
+        helperText: helperText,
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: AppSpacing.lg, right: AppSpacing.sm),
+          child: Text(
+            '+94',
+            style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+          ),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+      ),
+      validator: (v) => validatePhone(fullPhoneNumber(v ?? '')),
     );
   }
 }

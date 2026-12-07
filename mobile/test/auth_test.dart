@@ -68,6 +68,13 @@ Future<void> _finish(WidgetTester tester) async {
 }
 
 void main() {
+  test('fullPhoneNumber adds +94 to a local number', () {
+    expect(fullPhoneNumber('077 123 4567'), '+94771234567');
+    expect(fullPhoneNumber('771234567'), '+94771234567');
+    expect(fullPhoneNumber('94771234567'), '+94771234567');
+    expect(fullPhoneNumber('+94771234567'), '+94771234567');
+  });
+
   group('validators', () {
     test('phone accepts the formats the backend accepts', () {
       for (final phone in ['0771234567', '94771234567', '+94771234567', '077 123-4567']) {
@@ -227,12 +234,20 @@ void main() {
   });
 
   group('registration', () {
-    Future<void> openAndFill(WidgetTester tester) async {
+    /// Opens sign-up and fills step 1, the details.
+    Future<void> openAndFillDetails(WidgetTester tester, {String lastName = 'Silva'}) async {
       await tester.tap(find.widgetWithText(OutlinedButton, 'Create an account'));
       await tester.pumpAndSettle();
       await tester.enterText(_field('First name'), 'Nimal');
-      await tester.enterText(_field('Last name'), 'Silva');
+      await tester.enterText(_field('Last name'), lastName);
       await tester.enterText(_field('Mobile number'), '0771234567');
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+    }
+
+    /// Fills both steps, leaving the user on the password step.
+    Future<void> openAndFill(WidgetTester tester) async {
+      await openAndFillDetails(tester);
       await tester.enterText(_field('Password'), 'Abcd1234');
       await tester.enterText(_field('Confirm password'), 'Abcd1234');
     }
@@ -246,7 +261,7 @@ void main() {
       // Everyone signs up as a passenger, so there is no role to choose.
       expect(find.text('Driver'), findsNothing);
       expect(find.text('Cargo'), findsNothing);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
@@ -254,7 +269,7 @@ void main() {
       expect(api.calls['/auth/register'], {
         'firstName': 'Nimal',
         'lastName': 'Silva',
-        'phone': '0771234567',
+        'phone': '+94771234567',
         'password': 'Abcd1234',
       });
       expect(find.text('Phone verification'), findsOneWidget);
@@ -265,7 +280,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
-      expect(api.calls['/auth/otp/verify'], {'phone': '0771234567', 'otp': '123456'});
+      expect(api.calls['/auth/otp/verify'], {'phone': '+94771234567', 'otp': '123456'});
       expect(signedIn.single.user?.id, 'u1');
       await _finish(tester);
     });
@@ -276,7 +291,7 @@ void main() {
 
       await openAndFill(tester);
       await tester.enterText(_field('Confirm password'), 'Different1');
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pump();
 
       expect(find.text('The passwords do not match'), findsOneWidget);
@@ -287,13 +302,25 @@ void main() {
       final api = _Api((_) => _ok());
       await _pumpLogin(tester, api);
 
-      await openAndFill(tester);
-      await tester.enterText(_field('Last name'), '  ');
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
-      await tester.pump();
+      await openAndFillDetails(tester, lastName: '  ');
 
       expect(find.text('Enter your last name'), findsOneWidget);
+      expect(find.text('Create a strong password'), findsNothing);
       expect(api.calls, isEmpty);
+    });
+
+    testWidgets('step 1 checks the mobile number and the optional email', (tester) async {
+      await _pumpLogin(tester, _Api((_) => _ok()));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Create an account'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);
+      await tester.enterText(_field('Mobile number'), '12345');
+      await tester.enterText(_field('Email (optional)'), 'not-an-email');
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pump();
+
+      expect(find.textContaining('valid mobile number'), findsOneWidget);
+      expect(find.text('Enter a valid email address'), findsOneWidget);
     });
 
     testWidgets('shows when the phone is already registered', (tester) async {
@@ -301,7 +328,7 @@ void main() {
       await _pumpLogin(tester, api);
 
       await openAndFill(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pumpAndSettle();
 
       expect(find.text('This phone number is already registered'), findsOneWidget);
@@ -315,7 +342,7 @@ void main() {
       await _pumpLogin(tester, api);
 
       await openAndFill(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pumpAndSettle();
 
       expect(find.text('Enter a valid Sri Lankan mobile number'), findsOneWidget);
@@ -328,7 +355,7 @@ void main() {
       final signedIn = await _pumpLogin(tester, api);
 
       await openAndFill(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await _enterCode(tester, '000000');
@@ -346,7 +373,7 @@ void main() {
       await _pumpLogin(tester, api);
 
       await openAndFill(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
@@ -359,7 +386,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(api.calls['/auth/otp/resend'], {'phone': '0771234567'});
+      expect(api.calls['/auth/otp/resend'], {'phone': '+94771234567'});
       expect(find.text('Send a new code in 60s'), findsOneWidget);
       await _finish(tester);
     });
