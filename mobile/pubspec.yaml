@@ -24,6 +24,7 @@ flutter:
 
   assets:
     - assets/branding/logo.png
+    - assets/icon/app_icon.png
 
   # Inter (SIL Open Font License, see assets/fonts/OFL.txt). Bundled so the app works offline.
   fonts:

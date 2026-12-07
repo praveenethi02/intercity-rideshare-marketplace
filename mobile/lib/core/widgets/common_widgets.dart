@@ -213,3 +213,31 @@ class AppLogo extends StatelessWidget {
     return Image.asset(asset, width: size, height: size, fit: BoxFit.contain, semanticLabel: label);
   }
 }
+
+/// The Ride Share car mark without the name, on a white background. Used where the name is
+/// written next to it, so screen readers skip it unless [semanticLabel] is given.
+class AppMark extends StatelessWidget {
+  static const asset = 'assets/icon/app_icon.png';
+
+  /// Width and height of the visible mark. The image is square.
+  final double size;
+  final String? semanticLabel;
+  const AppMark({super.key, required this.size, this.semanticLabel});
+
+  @override
+  Widget build(BuildContext context) {
+    // The icon has a wide white margin, so it is drawn larger and clipped to [size].
+    final image = ClipRect(
+      child: SizedBox.square(
+        dimension: size,
+        child: OverflowBox(
+          maxWidth: size * 1.25,
+          maxHeight: size * 1.25,
+          child: Image.asset(asset, width: size * 1.25, height: size * 1.25, fit: BoxFit.contain),
+        ),
+      ),
+    );
+    final label = semanticLabel;
+    return label == null ? ExcludeSemantics(child: image) : Semantics(image: true, label: label, child: image);
+  }
+}
