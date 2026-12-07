@@ -32,7 +32,7 @@ int passwordStrength(String password) {
   return met + (met == passwordRules.length && password.length >= 12 ? 1 : 0);
 }
 
-/// Sign-up step 2 of 3: choose a password. Send OTP creates the account, which texts a code,
+/// Sign-up step 3 of 4: choose a password. Send OTP creates the account, which texts a code,
 /// and opens the code step.
 class CreatePasswordScreen extends StatefulWidget {
   final AuthService auth;
@@ -90,7 +90,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
             auth: widget.auth,
             phone: d.phone,
             onSignedIn: widget.onSignedIn,
-            step: 3,
+            step: 4,
           ),
         ),
       );
@@ -109,7 +109,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
     final matches = _confirm.text.isNotEmpty && _confirm.text == password;
     return SignUpStepPage(
       barTitle: 'Password',
-      step: 2,
+      step: 3,
       bottom: [
         AuthError(_error),
         PillButton(label: 'Send OTP', arrow: true, busy: _busy, onPressed: _submit),

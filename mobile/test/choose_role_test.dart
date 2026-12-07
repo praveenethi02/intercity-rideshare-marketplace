@@ -13,8 +13,9 @@ void main() {
     return chosen;
   }
 
-  testWidgets('starts on passenger and continues with it', (tester) async {
+  testWidgets('is step 1 of sign-up, starts on passenger and continues with it', (tester) async {
     final chosen = await pump(tester);
+    expect(find.bySemanticsLabel('Step 1 of 4'), findsOneWidget);
     expect(find.text('Continue as passenger'), findsOneWidget);
     await tester.tap(find.text('Continue as passenger'));
     expect(chosen, [StartRole.passenger]);

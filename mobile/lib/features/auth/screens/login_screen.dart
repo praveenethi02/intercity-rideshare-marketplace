@@ -9,7 +9,8 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../widgets/auth_widgets.dart';
 import 'forgot_password_screen.dart';
-import 'register_screen.dart';
+import 'choose_role_screen.dart';
+import 'register_screen.dart' show PhoneNumberField;
 import 'verify_phone_screen.dart';
 
 /// The API address used when none was saved. Release builds get it at build time:
@@ -42,8 +43,9 @@ class LoginScreen extends StatefulWidget {
   /// Shows the API address field. Release builds hide it, so users cannot change the server.
   final bool showDeveloperSettings;
 
-  /// Called when someone signs up from here and confirms their code. Defaults to [onSignedIn].
-  final void Function(AuthService auth)? onSignedUp;
+  /// Called when someone signs up from here and confirms their code, with the role they picked.
+  /// Defaults to [onSignedIn].
+  final void Function(AuthService auth, StartRole role)? onSignedUp;
 
   const LoginScreen({
     super.key,
@@ -85,13 +87,6 @@ class _LoginScreenState extends State<LoginScreen> {
       return null;
     }
     return AuthService(url, httpClient: widget.httpClient, store: widget.store);
-  }
-
-  void _open(Widget Function(AuthService auth) screen) {
-    final auth = _createAuth();
-    if (auth == null) return;
-    setState(() => _error = null);
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen(auth)));
   }
 
   Future<void> _submit() async {
@@ -150,6 +145,20 @@ class _LoginScreenState extends State<LoginScreen> {
       _password.clear();
       showSnack(context, 'Password changed. Sign in with your new password.');
     }
+  }
+
+  void _signUp() {
+    final auth = _createAuth();
+    if (auth == null) return;
+    setState(() => _error = null);
+    final navigator = Navigator.of(context);
+    navigator.push(
+      signUpRoute(
+        auth: auth,
+        onSignedUp: widget.onSignedUp ?? (signedIn, _) => widget.onSignedIn(signedIn),
+        onSignIn: () => navigator.popUntil((route) => route.isFirst),
+      ),
+    );
   }
 
   void _comingSoon(String what) => showSnack(context, '$what is coming soon.');
@@ -235,9 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 AuthLinkLine(
                   text: "Don't have an account?",
                   link: 'Sign up',
-                  onPressed: () => _open(
-                    (auth) => RegisterScreen(auth: auth, onSignedIn: widget.onSignedUp ?? widget.onSignedIn),
-                  ),
+                  onPressed: _signUp,
                 ),
                 if (widget.showDeveloperSettings) ...[
                   const SizedBox(height: AppSpacing.md),

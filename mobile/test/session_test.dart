@@ -186,7 +186,7 @@ void main() {
       expect(api.paths, isEmpty);
     });
 
-    testWidgets('signing up asks for the role and a driver lands on the Driver tab', (tester) async {
+    testWidgets('sign-up asks for the role first and a driver lands on the Driver tab', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -199,6 +199,10 @@ void main() {
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Slide to get started'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Driver'));
+      await tester.pump();
+      await tester.tap(find.text('Continue as driver'));
       await tester.pumpAndSettle();
 
       Finder field(String label) => find.widgetWithText(TextFormField, label);
@@ -215,12 +219,6 @@ void main() {
         await tester.tap(find.bySemanticsLabel(digit));
       }
       await tester.tap(find.text('Verify code'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Continue as passenger'), findsOneWidget);
-      await tester.tap(find.text('Driver'));
-      await tester.pump();
-      await tester.tap(find.text('Continue as driver'));
       await tester.pumpAndSettle();
 
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));

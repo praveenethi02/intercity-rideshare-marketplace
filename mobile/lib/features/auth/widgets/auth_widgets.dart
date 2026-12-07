@@ -259,8 +259,8 @@ class StepDots extends StatelessWidget {
   }
 }
 
-/// Number of steps in sign-up: details, password, then the code.
-const signUpSteps = 3;
+/// Number of steps in sign-up: role, details, password, then the code.
+const signUpSteps = 4;
 
 /// Turns what the user typed after the +94 prefix into the number the backend expects,
 /// for example "077 123 4567" or "771234567" into "+94771234567".

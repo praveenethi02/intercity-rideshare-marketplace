@@ -44,7 +44,7 @@ void main() {
 
   testWidgets('shows the strength and the rules as the user types', (tester) async {
     await pump(tester, (_) => http.Response('{}', 500));
-    expect(find.bySemanticsLabel('Step 2 of 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 3 of 4'), findsOneWidget);
 
     await tester.enterText(field('Password'), 'abcdefg1');
     await tester.pump();
@@ -74,7 +74,7 @@ void main() {
       'password': 'Abcd1234',
     });
     expect(find.text('Phone verification'), findsOneWidget);
-    expect(find.bySemanticsLabel('Step 3 of 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 4 of 4'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

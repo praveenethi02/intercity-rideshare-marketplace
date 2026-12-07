@@ -19,7 +19,7 @@ String? validateOptionalEmail(String? value) {
   return email.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email) ? null : 'Enter a valid email address';
 }
 
-/// Sign-up step 1 of 3: name, email and mobile number. Continue opens the password step.
+/// Sign-up step 2 of 4: name, email and mobile number. Continue opens the password step.
 /// Everyone signs up as a passenger; drivers register later from the Driver tab.
 class RegisterScreen extends StatefulWidget {
   final AuthService auth;
@@ -71,7 +71,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return SignUpStepPage(
       barTitle: 'Sign up',
-      step: 1,
+      step: 2,
       bottom: [
         PillButton(label: 'Continue', arrow: true, onPressed: _continue),
         AuthLinkLine(

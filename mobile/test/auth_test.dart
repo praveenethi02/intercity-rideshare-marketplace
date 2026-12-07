@@ -242,9 +242,11 @@ void main() {
   });
 
   group('registration', () {
-    /// Opens sign-up and fills step 1, the details.
+    /// Opens sign-up, picks passenger and fills step 2, the details.
     Future<void> openAndFillDetails(WidgetTester tester, {String lastName = 'Silva'}) async {
       await tester.tap(find.widgetWithText(TextButton, 'Sign up'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue as passenger'));
       await tester.pumpAndSettle();
       await tester.enterText(_field('First name'), 'Nimal');
       await tester.enterText(_field('Last name'), lastName);
@@ -266,9 +268,6 @@ void main() {
       final signedIn = await _pumpLogin(tester, api);
 
       await openAndFill(tester);
-      // Everyone signs up as a passenger, so there is no role to choose.
-      expect(find.text('Driver'), findsNothing);
-      expect(find.text('Cargo'), findsNothing);
       await tester.tap(find.widgetWithText(FilledButton, 'Send OTP'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -317,11 +316,15 @@ void main() {
       expect(api.calls, isEmpty);
     });
 
-    testWidgets('step 1 checks the mobile number and the optional email', (tester) async {
+    testWidgets('sign-up starts with the role, then step 2 checks the number and the email', (tester) async {
       await _pumpLogin(tester, _Api((_) => _ok()));
       await tester.tap(find.widgetWithText(TextButton, 'Sign up'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);
+      expect(find.bySemanticsLabel('Step 1 of 4'), findsOneWidget);
+      expect(find.text('How will you travel?'), findsOneWidget);
+      await tester.tap(find.text('Continue as passenger'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Step 2 of 4'), findsOneWidget);
       await tester.enterText(_field('Mobile number'), '12345');
       await tester.enterText(_field('Email (optional)'), 'not-an-email');
       await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
@@ -448,8 +451,8 @@ void main() {
     }
 
     testWidgets('the pad types digits, deletes and stops at six', (tester) async {
-      await pumpCode(tester, step: 3);
-      expect(find.bySemanticsLabel('Step 3 of 3'), findsOneWidget);
+      await pumpCode(tester, step: 4);
+      expect(find.bySemanticsLabel('Step 4 of 4'), findsOneWidget);
       await _enterCode(tester, '1234567');
       expect(find.bySemanticsLabel('Code, 6 of 6 digits entered'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Delete'));

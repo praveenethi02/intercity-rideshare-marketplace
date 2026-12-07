@@ -47,9 +47,6 @@ class _RideshareAppState extends State<RideshareApp> {
   /// Which screen a signed-out user sees. A new install starts on onboarding.
   _Intro _intro = _Intro.signIn;
 
-  /// Set after sign-up, so the new user picks passenger or driver before home opens.
-  bool _choosingRole = false;
-
   /// Opens home on the Driver tab once, after a new user picks driver.
   bool _startOnDriverTab = false;
 
@@ -118,29 +115,23 @@ class _RideshareAppState extends State<RideshareApp> {
     if (auth.user?.isDriver ?? false) _checkDriverVehicle();
   }
 
-  /// A new account: ask passenger or driver first.
-  void _signedUp(AuthService auth) {
-    _choosingRole = true;
+  /// A new account opens on the side the user picked in the first sign-up step.
+  void _signedUp(AuthService auth, StartRole role) {
+    _startOnDriverTab = role == StartRole.driver;
     _signedIn(auth);
   }
 
-  void _roleChosen(StartRole role) => setState(() {
-        _choosingRole = false;
-        _startOnDriverTab = role == StartRole.driver;
-      });
-
   void _openSignUp(BuildContext context) {
+    final navigator = Navigator.of(context);
     final auth = AuthService(_baseUrl ?? defaultApiBaseUrl(), httpClient: widget.httpClient, store: widget.store);
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (route) => RegisterScreen(
-          auth: auth,
-          onSignedIn: _signedUp,
-          onSignIn: () {
-            Navigator.of(route).pop();
-            setState(() => _intro = _Intro.signIn);
-          },
-        ),
+    navigator.push(
+      signUpRoute(
+        auth: auth,
+        onSignedUp: _signedUp,
+        onSignIn: () {
+          navigator.popUntil((route) => route.isFirst);
+          setState(() => _intro = _Intro.signIn);
+        },
       ),
     );
   }
@@ -149,7 +140,6 @@ class _RideshareAppState extends State<RideshareApp> {
     await _auth?.logout();
     setState(() {
       _intro = _Intro.signIn;
-      _choosingRole = false;
       _startOnDriverTab = false;
       _auth = null;
       _trips = null;
@@ -240,7 +230,6 @@ class _RideshareAppState extends State<RideshareApp> {
 
   Widget _home(AppUser? user) {
     if (user != null) {
-      if (_choosingRole) return ChooseRoleScreen(onChosen: _roleChosen);
       return HomeShell(
         startOnDriverTab: _startOnDriverTab,
         user: user,

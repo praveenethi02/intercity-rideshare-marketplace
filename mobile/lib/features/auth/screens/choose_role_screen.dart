@@ -1,15 +1,43 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth_service.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../widgets/auth_widgets.dart';
+import 'register_screen.dart';
 
 /// What a new user wants to do first.
 enum StartRole { passenger, driver }
 
-/// Shown once after sign-up: the user picks passenger or driver, and the app opens on that side.
+/// Opens sign-up: the role step, then the details, password and code steps.
+/// [onSignedUp] gets the role once the code is confirmed and the new user is signed in.
+Route<void> signUpRoute({
+  required AuthService auth,
+  required void Function(AuthService auth, StartRole role) onSignedUp,
+  VoidCallback? onSignIn,
+}) {
+  return MaterialPageRoute<void>(
+    builder: (context) => ChooseRoleScreen(
+      onSignIn: onSignIn,
+      onChosen: (role) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RegisterScreen(
+            auth: auth,
+            onSignedIn: (signedIn) => onSignedUp(signedIn, role),
+            onSignIn: onSignIn,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Sign-up step 1 of 4: the user picks passenger or driver, and the app opens on that side afterwards.
 class ChooseRoleScreen extends StatefulWidget {
   final ValueChanged<StartRole> onChosen;
-  const ChooseRoleScreen({super.key, required this.onChosen});
+
+  /// Opens sign in. Without it the link is hidden.
+  final VoidCallback? onSignIn;
+  const ChooseRoleScreen({super.key, required this.onChosen, this.onSignIn});
 
   @override
   State<ChooseRoleScreen> createState() => _ChooseRoleScreenState();
@@ -20,61 +48,44 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: colors.surface,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, AppSpacing.md),
-                  children: [
-                    const AuthHeading(
-                      title: 'How will you travel?',
-                      subtitle: 'Pick one to start. You can switch any time from the app.',
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    _RoleCard(
-                      icon: Icons.airline_seat_recline_normal,
-                      title: 'Passenger',
-                      text: 'Find a ride, book a seat or bid for one.',
-                      selected: _role == StartRole.passenger,
-                      onTap: () => setState(() => _role = StartRole.passenger),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _RoleCard(
-                      icon: Icons.directions_car,
-                      title: 'Driver',
-                      text: 'Offer your empty seats and share the fuel cost.',
-                      selected: _role == StartRole.driver,
-                      onTap: () => setState(() => _role = StartRole.driver),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    ExcludeSemantics(
-                      child: Image.asset(
-                        'assets/images/role_illustration.png',
-                        height: 220,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.lg),
-                child: PillButton(
-                  label: _role == StartRole.passenger ? 'Continue as passenger' : 'Continue as driver',
-                  arrow: true,
-                  onPressed: () => widget.onChosen(_role),
-                ),
-              ),
-            ]),
-          ),
+    final onSignIn = widget.onSignIn;
+    return SignUpStepPage(
+      barTitle: 'Create my account',
+      step: 1,
+      bottom: [
+        PillButton(
+          label: _role == StartRole.passenger ? 'Continue as passenger' : 'Continue as driver',
+          arrow: true,
+          onPressed: () => widget.onChosen(_role),
         ),
-      ),
+        if (onSignIn != null) AuthLinkLine(text: 'Already have an account?', link: 'Sign in', onPressed: onSignIn),
+      ],
+      children: [
+        const AuthHeading(
+          title: 'How will you travel?',
+          subtitle: 'Pick one to start. You can switch any time from the app.',
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        _RoleCard(
+          icon: Icons.airline_seat_recline_normal,
+          title: 'Passenger',
+          text: 'Find a ride, book a seat or bid for one.',
+          selected: _role == StartRole.passenger,
+          onTap: () => setState(() => _role = StartRole.passenger),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _RoleCard(
+          icon: Icons.directions_car,
+          title: 'Driver',
+          text: 'Offer your empty seats and share the fuel cost.',
+          selected: _role == StartRole.driver,
+          onTap: () => setState(() => _role = StartRole.driver),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        ExcludeSemantics(
+          child: Image.asset('assets/images/role_illustration.png', height: 200, fit: BoxFit.contain),
+        ),
+      ],
     );
   }
 }
