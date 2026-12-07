@@ -258,3 +258,214 @@ class StepDots extends StatelessWidget {
     );
   }
 }
+
+/// Number of steps in sign-up: details, password, then the code.
+const signUpSteps = 3;
+
+/// Turns what the user typed after the +94 prefix into the number the backend expects,
+/// for example "077 123 4567" or "771234567" into "+94771234567".
+String fullPhoneNumber(String typed) {
+  var digits = typed.replaceAll(RegExp(r'[\s-]'), '');
+  if (digits.startsWith('+94')) return digits;
+  if (digits.startsWith('94') && digits.length == 11) return '+$digits';
+  if (digits.startsWith('0')) digits = digits.substring(1);
+  return '+94$digits';
+}
+
+/// Grey, borderless fields with a blue outline when focused, used only on the sign-up and
+/// sign-in screens. Wrap a form in it.
+class AuthFieldTheme extends StatelessWidget {
+  final Widget child;
+  const AuthFieldTheme({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    OutlineInputBorder border(Color color, [double width = 0]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderSide: width == 0 ? BorderSide.none : BorderSide(color: color, width: width),
+        );
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          filled: true,
+          fillColor: colors.surfaceContainerLow,
+          border: border(colors.surfaceContainerLow),
+          enabledBorder: border(colors.surfaceContainerLow),
+          focusedBorder: border(colors.primary, 2),
+          errorBorder: border(colors.error, 1),
+          focusedErrorBorder: border(colors.error, 2),
+          floatingLabelBehavior: FloatingLabelBehavior.never,
+          prefixIconColor: colors.onSurfaceVariant,
+          suffixIconColor: colors.onSurfaceVariant,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A field with its label above it, as on the sign-up designs.
+class LabeledField extends StatelessWidget {
+  final String label;
+  final Widget field;
+  const LabeledField({super.key, required this.label, required this.field});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ExcludeSemantics(
+        child: Text(
+          label,
+          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+        ),
+      ),
+      const SizedBox(height: 6),
+      field,
+    ]);
+  }
+}
+
+/// Page layout of the sign-up steps: back button, a small title, "1/3" and a progress bar
+/// at the top, the scrolling [children] and the [bottom] buttons.
+class SignUpStepPage extends StatelessWidget {
+  final String barTitle;
+
+  /// 1-based. Null hides the step counter and progress bar, as when an existing account verifies
+  /// its number from sign in.
+  final int? step;
+  final List<Widget> children;
+  final List<Widget> bottom;
+  const SignUpStepPage({
+    super.key,
+    required this.barTitle,
+    required this.step,
+    required this.children,
+    required this.bottom,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final step = this.step;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        backgroundColor: colors.surface,
+        centerTitle: true,
+        title: Text(barTitle, style: theme.textTheme.titleMedium?.copyWith(color: colors.onPrimaryContainer)),
+        actions: [
+          if (step != null)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.lg),
+              child: Center(
+                child: Text(
+                  '$step/$signUpSteps',
+                  semanticsLabel: 'Step $step of $signUpSteps',
+                  style: theme.textTheme.labelLarge?.copyWith(color: colors.primary, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+        ],
+        bottom: step == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.sm),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: step / signUpSteps,
+                      minHeight: 4,
+                      backgroundColor: colors.secondaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.lg, AppSpacing.xl, AppSpacing.lg),
+                  children: children,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.sm, AppSpacing.xl, AppSpacing.xl),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: bottom),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A large title with a line of text under it, for the top of an auth screen.
+class AuthHeading extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool centered;
+  const AuthHeading({super.key, required this.title, required this.subtitle, this.centered = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final align = centered ? TextAlign.center : TextAlign.start;
+    return Column(
+      crossAxisAlignment: centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            textAlign: align,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: theme.colorScheme.onPrimaryContainer,
+              letterSpacing: -0.5,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          subtitle,
+          textAlign: align,
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Already have an account? Sign in" style line with a link.
+class AuthLinkLine extends StatelessWidget {
+  final String text;
+  final String link;
+  final VoidCallback onPressed;
+  const AuthLinkLine({super.key, required this.text, required this.link, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(textStyle: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+        child: Text(link),
+      ),
+    ]);
+  }
+}

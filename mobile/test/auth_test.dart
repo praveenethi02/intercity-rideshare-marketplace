@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:rideshare_mobile/core/auth_service.dart';
 import 'package:rideshare_mobile/core/widgets/common_widgets.dart';
 import 'package:rideshare_mobile/features/auth/auth.dart';
+import 'package:rideshare_mobile/features/auth/screens/verify_phone_screen.dart';
 import 'package:rideshare_mobile/features/auth/widgets/auth_widgets.dart';
 
 const _user = {'id': 'u1', 'fullName': 'Nimal Silva', 'phone': '+94771234567', 'role': 'PASSENGER'};
@@ -52,6 +53,14 @@ Future<List<AuthService>> _pumpLogin(WidgetTester tester, _Api api) async {
 }
 
 Finder _field(String label) => find.widgetWithText(TextFormField, label);
+
+/// Types [code] on the on-screen number pad.
+Future<void> _enterCode(WidgetTester tester, String code) async {
+  for (final digit in code.split('')) {
+    await tester.tap(find.descendant(of: find.byType(NumberPad), matching: find.text(digit)));
+  }
+  await tester.pump();
+}
 
 /// Removes the screen so the resend countdown stops before the test ends.
 Future<void> _finish(WidgetTester tester) async {
@@ -212,7 +221,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(api.calls['/auth/otp/resend'], {'phone': '0771234567'});
-      expect(find.text('Enter the code'), findsOneWidget);
+      expect(find.text('Phone verification'), findsOneWidget);
       await _finish(tester);
     });
   });
@@ -248,11 +257,11 @@ void main() {
         'phone': '0771234567',
         'password': 'Abcd1234',
       });
-      expect(find.text('Enter the code'), findsOneWidget);
+      expect(find.text('Phone verification'), findsOneWidget);
       expect(find.textContaining('Send a new code in'), findsOneWidget);
 
-      await tester.enterText(_field('Code'), '123456');
-      await tester.tap(find.widgetWithText(FilledButton, 'Verify'));
+      await _enterCode(tester, '123456');
+      await tester.tap(find.widgetWithText(FilledButton, 'Verify code'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
@@ -296,7 +305,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('This phone number is already registered'), findsOneWidget);
-      expect(find.text('Enter the code'), findsNothing);
+      expect(find.text('Phone verification'), findsNothing);
     });
 
     testWidgets('shows validation messages from the server', (tester) async {
@@ -322,8 +331,8 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      await tester.enterText(_field('Code'), '000000');
-      await tester.tap(find.widgetWithText(FilledButton, 'Verify'));
+      await _enterCode(tester, '000000');
+      await tester.tap(find.widgetWithText(FilledButton, 'Verify code'));
       await tester.pump();
       await tester.pump();
 
@@ -382,6 +391,62 @@ void main() {
       expect(api.calls['/auth/password/reset'], {'phone': '0771234567', 'otp': '123456', 'newPassword': 'Newpass123'});
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
       expect(find.textContaining('Password changed'), findsOneWidget);
+    });
+  });
+
+  group('code step', () {
+    Future<_Api> pumpCode(WidgetTester tester, {int? step}) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _Api((_) => _fail(400, 'OTP_INVALID_OR_EXPIRED', 'The code is incorrect or has expired'));
+      await tester.pumpWidget(MaterialApp(
+        home: VerifyPhoneScreen(
+          auth: AuthService('http://api.test/api/v1', httpClient: api.client),
+          phone: '+94771234567',
+          onSignedIn: (_) {},
+          step: step,
+        ),
+      ));
+      return api;
+    }
+
+    testWidgets('the pad types digits, deletes and stops at six', (tester) async {
+      await pumpCode(tester, step: 3);
+      expect(find.bySemanticsLabel('Step 3 of 3'), findsOneWidget);
+      await _enterCode(tester, '1234567');
+      expect(find.bySemanticsLabel('Code, 6 of 6 digits entered'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Delete'));
+      await tester.pump();
+      expect(find.bySemanticsLabel('Code, 5 of 6 digits entered'), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('asks for all six digits before calling the API', (tester) async {
+      final api = await pumpCode(tester);
+      expect(find.textContaining('Step'), findsNothing);
+      await _enterCode(tester, '123');
+      await tester.tap(find.widgetWithText(FilledButton, 'Verify code'));
+      await tester.pump();
+      expect(find.text('Enter the 6-digit code'), findsOneWidget);
+      expect(api.calls, isEmpty);
+      await _finish(tester);
+    });
+
+    testWidgets('fits a 320 x 568 screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: VerifyPhoneScreen(
+          auth: AuthService('http://api.test/api/v1', httpClient: _Api((_) => _ok()).client),
+          phone: '+94771234567',
+          onSignedIn: (_) {},
+          step: 3,
+        ),
+      ));
+      expect(tester.takeException(), isNull);
+      await _finish(tester);
     });
   });
 }
