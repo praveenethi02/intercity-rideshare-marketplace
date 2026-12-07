@@ -8,8 +8,8 @@ void main() {
   testWidgets('app starts on the sign-in screen', (tester) async {
     await tester.pumpWidget(RideshareApp(store: MemorySessionStore()));
     await tester.pumpAndSettle();
-    expect(find.text('Mobile number'), findsOneWidget);
-    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Mobile number'), findsWidgets);
+    expect(find.text('Password'), findsWidgets);
   });
 
   testWidgets('sign-in has no manual vehicle settings', (tester) async {

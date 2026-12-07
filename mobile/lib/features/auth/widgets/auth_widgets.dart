@@ -469,3 +469,79 @@ class AuthLinkLine extends StatelessWidget {
     ]);
   }
 }
+
+/// Facebook's brand blue, used only for its logo.
+const facebookBlue = Color(0xFF1877F2);
+
+/// A square outlined button with a brand logo, such as Facebook or Google.
+class SocialButton extends StatelessWidget {
+  final String label;
+  final Widget logo;
+  final VoidCallback onPressed;
+  const SocialButton({super.key, required this.label, required this.logo, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: InkWell(
+            onTap: onPressed,
+            customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+            child: SizedBox(width: 76, height: 56, child: Center(child: logo)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Google's four-colour "G", drawn so the app needs no image for it.
+class GoogleLogo extends StatelessWidget {
+  final double size;
+  const GoogleLogo({super.key, this.size = 26});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _GooglePainter());
+}
+
+class _GooglePainter extends CustomPainter {
+  // Google's brand colours, used only for its logo.
+  static const _blue = Color(0xFF4285F4);
+  static const _green = Color(0xFF34A853);
+  static const _yellow = Color(0xFFFBBC05);
+  static const _red = Color(0xFFEA4335);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.2;
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: (size.width - stroke) / 2);
+    double rad(double degrees) => degrees * 3.141592653589793 / 180;
+    Paint paint(Color color) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    // Clockwise from the right: blue, green, yellow, red, leaving the opening at the top right.
+    canvas.drawArc(rect, rad(0), rad(45), false, paint(_blue));
+    canvas.drawArc(rect, rad(45), rad(95), false, paint(_green));
+    canvas.drawArc(rect, rad(140), rad(80), false, paint(_yellow));
+    canvas.drawArc(rect, rad(220), rad(100), false, paint(_red));
+    canvas.drawRect(
+      Rect.fromLTWH(size.width / 2, size.height / 2 - stroke / 2, size.width / 2, stroke),
+      Paint()..color = _blue,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GooglePainter oldDelegate) => false;
+}

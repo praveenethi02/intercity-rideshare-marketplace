@@ -211,7 +211,7 @@ void main() {
       final store = MemorySessionStore(baseUrl: _url, refreshToken: 'r1');
       await pumpApp(tester, store, api);
 
-      expect(find.text('Mobile number'), findsOneWidget);
+      expect(find.text('Mobile number'), findsWidgets);
       expect(store.refreshToken, isNull);
     });
 
@@ -239,7 +239,7 @@ void main() {
       await tester.tap(find.text('Sign in with another account'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Mobile number'), findsOneWidget);
+      expect(find.text('Mobile number'), findsWidgets);
       expect(store.refreshToken, isNull);
     });
   });

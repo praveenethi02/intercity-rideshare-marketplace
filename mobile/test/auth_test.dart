@@ -143,7 +143,7 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(home: LoginScreen(onSignedIn: (_) {}, showDeveloperSettings: false)));
       expect(find.text('Developer settings'), findsNothing);
-      expect(find.text('Create an account'), findsOneWidget);
+      expect(find.text('Sign up'), findsOneWidget);
     });
   });
 
@@ -152,8 +152,9 @@ void main() {
       await _pumpLogin(tester, _Api((_) => _ok()));
 
       expect(find.bySemanticsLabel('Ride Share'), findsOneWidget);
-      expect(tester.getSize(find.byType(AppLogo)).width, 200);
-      expect(tester.getBottomLeft(find.byType(AppLogo)).dy, lessThan(tester.getTopLeft(find.text('Sign in').first).dy));
+      expect(tester.getSize(find.byType(AppLogo)).width, 168);
+      expect(tester.getBottomLeft(find.byType(AppLogo)).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.text('Login to Your Account')).dy));
     });
 
     testWidgets('fits a 320 px wide screen and scrolls with the keyboard open', (tester) async {
@@ -168,10 +169,10 @@ void main() {
       expect(find.byType(AppLogo), findsOneWidget);
 
       // The list builds its rows lazily, so scroll until the button exists, then bring it fully on screen.
-      await tester.scrollUntilVisible(find.text('Create an account'), 100, scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(find.text('Create an account'));
+      await tester.scrollUntilVisible(find.text('Sign up'), 100, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.text('Sign up'));
       await tester.pumpAndSettle();
-      expect(find.text('Create an account').hitTestable(), findsOneWidget);
+      expect(find.text('Sign up').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -184,7 +185,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
       await tester.pumpAndSettle();
 
-      expect(api.calls['/auth/login'], {'phone': '0771234567', 'password': 'Abcd1234'});
+      expect(api.calls['/auth/login'], {'phone': '+94771234567', 'password': 'Abcd1234'});
       expect(signedIn.single.user?.fullName, 'Nimal Silva');
     });
 
@@ -199,6 +200,13 @@ void main() {
 
       expect(find.text('Incorrect phone number or password'), findsOneWidget);
       expect(signedIn, isEmpty);
+    });
+
+    testWidgets('the Facebook and website buttons say they are coming soon', (tester) async {
+      await _pumpLogin(tester, _Api((_) => _ok()));
+      await tester.tap(find.bySemanticsLabel('Our Facebook page'));
+      await tester.pump();
+      expect(find.text('Our Facebook page is coming soon.'), findsOneWidget);
     });
 
     testWidgets('does not call the API when the form is invalid', (tester) async {
@@ -227,7 +235,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
-      expect(api.calls['/auth/otp/resend'], {'phone': '0771234567'});
+      expect(api.calls['/auth/otp/resend'], {'phone': '+94771234567'});
       expect(find.text('Phone verification'), findsOneWidget);
       await _finish(tester);
     });
@@ -236,7 +244,7 @@ void main() {
   group('registration', () {
     /// Opens sign-up and fills step 1, the details.
     Future<void> openAndFillDetails(WidgetTester tester, {String lastName = 'Silva'}) async {
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Create an account'));
+      await tester.tap(find.widgetWithText(TextButton, 'Sign up'));
       await tester.pumpAndSettle();
       await tester.enterText(_field('First name'), 'Nimal');
       await tester.enterText(_field('Last name'), lastName);
@@ -311,7 +319,7 @@ void main() {
 
     testWidgets('step 1 checks the mobile number and the optional email', (tester) async {
       await _pumpLogin(tester, _Api((_) => _ok()));
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Create an account'));
+      await tester.tap(find.widgetWithText(TextButton, 'Sign up'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);
       await tester.enterText(_field('Mobile number'), '12345');
@@ -405,7 +413,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
-      expect(api.calls['/auth/password/forgot'], {'phone': '0771234567'});
+      expect(api.calls['/auth/password/forgot'], {'phone': '+94771234567'});
 
       await tester.enterText(_field('Code'), '123456');
       await tester.enterText(_field('New password'), 'Newpass123');
@@ -415,7 +423,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(api.calls['/auth/password/reset'], {'phone': '0771234567', 'otp': '123456', 'newPassword': 'Newpass123'});
+      expect(
+          api.calls['/auth/password/reset'], {'phone': '+94771234567', 'otp': '123456', 'newPassword': 'Newpass123'});
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
       expect(find.textContaining('Password changed'), findsOneWidget);
     });

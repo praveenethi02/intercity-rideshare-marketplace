@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../../core/api_client.dart';
 import '../../../core/auth_service.dart';
 import '../../../core/session_store.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../widgets/auth_widgets.dart';
 import 'forgot_password_screen.dart';
@@ -41,6 +42,9 @@ class LoginScreen extends StatefulWidget {
   /// Shows the API address field. Release builds hide it, so users cannot change the server.
   final bool showDeveloperSettings;
 
+  /// Called when someone signs up from here and confirms their code. Defaults to [onSignedIn].
+  final void Function(AuthService auth)? onSignedUp;
+
   const LoginScreen({
     super.key,
     required this.onSignedIn,
@@ -49,6 +53,7 @@ class LoginScreen extends StatefulWidget {
     this.defaultBaseUrl,
     this.httpClient,
     this.showDeveloperSettings = !kReleaseMode,
+    this.onSignedUp,
   });
 
   @override
@@ -98,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await auth.login(_phone.text.trim(), _password.text);
+      await auth.login(fullPhoneNumber(_phone.text), _password.text);
       if (mounted) widget.onSignedIn(auth);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -114,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// The account exists but its phone was never verified, so send a code and ask for it.
   Future<void> _verifyPhone(AuthService auth) async {
-    final phone = _phone.text.trim();
+    final phone = fullPhoneNumber(_phone.text);
     try {
       await auth.resendOtp(phone);
     } on ApiException catch (e) {
@@ -137,7 +142,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (auth == null) return;
     setState(() => _error = null);
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ForgotPasswordScreen(auth: auth, initialPhone: _phone.text.trim())),
+      MaterialPageRoute(
+          builder: (_) => ForgotPasswordScreen(
+              auth: auth, initialPhone: _phone.text.trim().isEmpty ? '' : fullPhoneNumber(_phone.text))),
     );
     if (changed == true && mounted) {
       _password.clear();
@@ -145,68 +152,119 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _comingSoon(String what) => showSnack(context, '$what is coming soon.');
+
   @override
   Widget build(BuildContext context) {
-    return AuthPage(
-      header: const Center(child: AppLogo(size: 200)),
-      title: 'Sign in',
-      subtitle: 'Book your seat, bid fairly, travel safely.',
-      children: [
-        Form(
-          key: _formKey,
-          child: AutofillGroup(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Mobile number', hintText: '0771234567'),
-                validator: validatePhone,
-              ),
-              const SizedBox(height: 16),
-              PasswordField(
-                controller: _password,
-                validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
-                onSubmitted: (_) => _busy ? null : _submit(),
-              ),
-            ]),
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(onPressed: _forgotPassword, child: const Text('Forgot password?')),
-        ),
-        const SizedBox(height: 8),
-        AuthError(_error),
-        BusyButton(busy: _busy, onPressed: _submit, label: 'Sign in'),
-        const SizedBox(height: 12),
-        OutlinedButton(
-          onPressed: () => _open((auth) => RegisterScreen(auth: auth, onSignedIn: widget.onSignedIn)),
-          child: const Text('Create an account'),
-        ),
-        if (widget.showDeveloperSettings) ...[
-          const SizedBox(height: 12),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('Developer settings'),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: TextField(
-                  controller: _baseUrl,
-                  decoration: const InputDecoration(
-                    labelText: 'API base URL',
-                    helperText:
-                        'Android emulator: 10.0.2.2 · iOS simulator: localhost · phone: your computer\'s Wi-Fi IP',
-                    helperMaxLines: 2,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: Navigator.canPop(context) ? AppBar(backgroundColor: colors.surface) : null,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.sm, AppSpacing.xl, AppSpacing.xl),
+              children: [
+                const Center(child: AppLogo(size: 168)),
+                const AuthHeading(
+                  title: 'Login to Your Account',
+                  subtitle: 'Book your seat, bid fairly, travel safely.',
+                  centered: true,
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                AuthFieldTheme(
+                  child: Form(
+                    key: _formKey,
+                    child: AutofillGroup(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        LabeledField(
+                          label: 'Mobile number',
+                          field: PhoneNumberField(controller: _phone, helperText: null),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        LabeledField(
+                          label: 'Password',
+                          field: PasswordField(
+                            controller: _password,
+                            validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
+                            onSubmitted: (_) => _busy ? null : _submit(),
+                          ),
+                        ),
+                      ]),
+                    ),
                   ),
                 ),
-              ),
-            ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(onPressed: _forgotPassword, child: const Text('Forgot password?')),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                AuthError(_error),
+                PillButton(label: 'Sign in', busy: _busy, onPressed: _submit),
+                const SizedBox(height: AppSpacing.xl),
+                Row(children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                    child: Text(
+                      'or find us on',
+                      style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                  const Expanded(child: Divider()),
+                ]),
+                const SizedBox(height: AppSpacing.lg),
+                // The Facebook page and the website are not made yet, so these say so for now.
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  SocialButton(
+                    label: 'Our Facebook page',
+                    logo: const Icon(Icons.facebook, size: 30, color: facebookBlue),
+                    onPressed: () => _comingSoon('Our Facebook page'),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  SocialButton(
+                    label: 'Our website',
+                    logo: const GoogleLogo(),
+                    onPressed: () => _comingSoon('Our website'),
+                  ),
+                ]),
+                const SizedBox(height: AppSpacing.md),
+                AuthLinkLine(
+                  text: "Don't have an account?",
+                  link: 'Sign up',
+                  onPressed: () => _open(
+                    (auth) => RegisterScreen(auth: auth, onSignedIn: widget.onSignedUp ?? widget.onSignedIn),
+                  ),
+                ),
+                if (widget.showDeveloperSettings) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Developer settings'),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TextField(
+                          controller: _baseUrl,
+                          decoration: const InputDecoration(
+                            labelText: 'API base URL',
+                            helperText:
+                                "Android emulator: 10.0.2.2 · iOS simulator: localhost · phone: your computer's Wi-Fi IP",
+                            helperMaxLines: 2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }
