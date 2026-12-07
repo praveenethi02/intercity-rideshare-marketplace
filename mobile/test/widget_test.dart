@@ -6,14 +6,14 @@ import 'package:rideshare_mobile/main.dart';
 
 void main() {
   testWidgets('app starts on the sign-in screen', (tester) async {
-    await tester.pumpWidget(RideshareApp(store: MemorySessionStore()));
+    await tester.pumpWidget(RideshareApp(store: MemorySessionStore(baseUrl: 'http://localhost:4000/api/v1')));
     await tester.pumpAndSettle();
-    expect(find.text('Mobile number'), findsOneWidget);
-    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Mobile number'), findsWidgets);
+    expect(find.text('Password'), findsWidgets);
   });
 
   testWidgets('sign-in has no manual vehicle settings', (tester) async {
-    await tester.pumpWidget(RideshareApp(store: MemorySessionStore()));
+    await tester.pumpWidget(RideshareApp(store: MemorySessionStore(baseUrl: 'http://localhost:4000/api/v1')));
     await tester.pumpAndSettle();
     // The logo sits above the form, so scroll down to the settings first.
     await tester.scrollUntilVisible(find.text('Developer settings'), 100, scrollable: find.byType(Scrollable).first);

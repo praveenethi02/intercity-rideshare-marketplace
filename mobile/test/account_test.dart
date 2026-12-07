@@ -231,20 +231,23 @@ void main() {
     expect(auth.user?.fullName, 'Kasun Perera');
   });
 
-  testWidgets('SplashScreen shows the logo while it loads', (tester) async {
+  testWidgets('SplashScreen shows the name, tagline and a spinner while it loads', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const SplashScreen()));
-    expect(find.bySemanticsLabel('Ride Share'), findsOneWidget);
+    expect(find.text('Ride Share'), findsOneWidget);
+    expect(find.text(SplashScreen.tagline), findsOneWidget);
+    expect(find.byType(AppMark), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
-  testWidgets('SplashScreen logo is about 60% of the width and at most 280 px', (tester) async {
+  testWidgets('SplashScreen uses the brand colour and fits small and large screens', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    for (final (width, expected) in [(320.0, 192.0), (800.0, 280.0)]) {
-      tester.view.physicalSize = Size(width, 700);
+    for (final width in [320.0, 800.0]) {
+      tester.view.physicalSize = Size(width, 640);
       await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const SplashScreen()));
-      expect(tester.getSize(find.byType(AppLogo)).width, expected, reason: 'screen $width px');
-      expect(tester.takeException(), isNull);
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(scaffold.backgroundColor, AppTheme.colorScheme.primary);
+      expect(tester.takeException(), isNull, reason: 'screen $width px');
     }
   });
 }

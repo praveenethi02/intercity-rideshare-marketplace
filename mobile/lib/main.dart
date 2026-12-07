@@ -44,6 +44,12 @@ class _RideshareAppState extends State<RideshareApp> {
   bool _restoring = true;
   String? _restoreError;
 
+  /// Which screen a signed-out user sees. A new install starts on onboarding.
+  _Intro _intro = _Intro.signIn;
+
+  /// Opens home on the Driver tab once, after a new user picks driver.
+  bool _startOnDriverTab = false;
+
   @override
   void initState() {
     super.initState();
@@ -58,7 +64,11 @@ class _RideshareAppState extends State<RideshareApp> {
     if (!mounted) return;
     _baseUrl = baseUrl;
     if (baseUrl == null || refreshToken == null) {
-      setState(() => _restoring = false);
+      setState(() {
+        _restoring = false;
+        // No API address was ever saved, so nobody has signed in on this phone yet.
+        if (baseUrl == null) _intro = _Intro.onboarding;
+      });
       return;
     }
 
@@ -105,9 +115,32 @@ class _RideshareAppState extends State<RideshareApp> {
     if (auth.user?.isDriver ?? false) _checkDriverVehicle();
   }
 
+  /// A new account opens on the side the user picked in the first sign-up step.
+  void _signedUp(AuthService auth, StartRole role) {
+    _startOnDriverTab = role == StartRole.driver;
+    _signedIn(auth);
+  }
+
+  void _openSignUp(BuildContext context) {
+    final navigator = Navigator.of(context);
+    final auth = AuthService(_baseUrl ?? defaultApiBaseUrl(), httpClient: widget.httpClient, store: widget.store);
+    navigator.push(
+      signUpRoute(
+        auth: auth,
+        onSignedUp: _signedUp,
+        onSignIn: () {
+          navigator.popUntil((route) => route.isFirst);
+          setState(() => _intro = _Intro.signIn);
+        },
+      ),
+    );
+  }
+
   Future<void> _signOut() async {
     await _auth?.logout();
     setState(() {
+      _intro = _Intro.signIn;
+      _startOnDriverTab = false;
       _auth = null;
       _trips = null;
       _drivers = null;
@@ -198,6 +231,7 @@ class _RideshareAppState extends State<RideshareApp> {
   Widget _home(AppUser? user) {
     if (user != null) {
       return HomeShell(
+        startOnDriverTab: _startOnDriverTab,
         user: user,
         drivers: _drivers!,
         onSignOut: _signOut,
@@ -219,8 +253,22 @@ class _RideshareAppState extends State<RideshareApp> {
         ),
       );
     }
+    switch (_intro) {
+      case _Intro.onboarding:
+        return OnboardingScreen(onFinished: () => setState(() => _intro = _Intro.getStarted));
+      case _Intro.getStarted:
+        return Builder(
+          builder: (context) => GetStartedScreen(
+            onGetStarted: () => _openSignUp(context),
+            onSignIn: () => setState(() => _intro = _Intro.signIn),
+          ),
+        );
+      case _Intro.signIn:
+        break;
+    }
     return LoginScreen(
       onSignedIn: _signedIn,
+      onSignedUp: _signedUp,
       store: widget.store,
       initialBaseUrl: _baseUrl,
       httpClient: widget.httpClient,
@@ -228,8 +276,13 @@ class _RideshareAppState extends State<RideshareApp> {
   }
 }
 
+enum _Intro { onboarding, getStarted, signIn }
+
 class HomeShell extends StatefulWidget {
   final AppUser user;
+
+  /// Opens on the Driver tab instead of Home.
+  final bool startOnDriverTab;
   final DriverRepository drivers;
   final Future<void> Function() onSignOut;
   final VoidCallback onBecameDriver;
@@ -245,13 +298,14 @@ class HomeShell extends StatefulWidget {
     required this.onSaveProfile,
     required this.bookings,
     required this.ratings,
+    this.startOnDriverTab = false,
   });
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _tab = 0;
+  late int _tab = widget.startOnDriverTab && widget.user.role != 'ADMIN' ? (widget.user.isDriver ? 3 : 2) : 0;
 
   @override
   void didUpdateWidget(HomeShell oldWidget) {

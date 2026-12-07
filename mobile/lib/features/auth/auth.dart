@@ -2,3 +2,7 @@
 library;
 
 export 'screens/login_screen.dart';
+export 'screens/choose_role_screen.dart';
+export 'screens/get_started_screen.dart';
+export 'screens/onboarding_screen.dart';
+export 'screens/register_screen.dart';
