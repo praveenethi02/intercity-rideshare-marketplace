@@ -199,3 +199,62 @@ class _ResendCodeButtonState extends State<ResendCodeButton> {
     );
   }
 }
+
+/// The large rounded button of the sign-up and onboarding screens, with an optional trailing arrow.
+/// Shows a spinner instead of the label while [busy].
+class PillButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+  final bool arrow;
+  const PillButton({super.key, required this.label, required this.onPressed, this.busy = false, this.arrow = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return FilledButton(
+      onPressed: busy ? null : onPressed,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        shape: const StadiumBorder(),
+        elevation: 6,
+        shadowColor: colors.primary.withValues(alpha: 0.45),
+        textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      child: busy
+          ? SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.onPrimary))
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label),
+              if (arrow) ...[const SizedBox(width: AppSpacing.sm), const Icon(Icons.arrow_forward, size: 20)],
+            ]),
+    );
+  }
+}
+
+/// Dots that show which onboarding step is open: a long dot for the current one.
+class StepDots extends StatelessWidget {
+  final int count;
+  final int current;
+  const StepDots({super.key, required this.count, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'Step ${current + 1} of $count',
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == current ? 28 : 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: i == current ? colors.primary : colors.outlineVariant,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+      ]),
+    );
+  }
+}
