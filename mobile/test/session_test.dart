@@ -171,12 +171,61 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('with no saved session it shows sign in and calls nothing', (tester) async {
+    testWidgets('a new install shows onboarding, then Get Started, then sign in, and calls nothing', (tester) async {
       final api = _Api(working());
       await pumpApp(tester, MemorySessionStore(), api);
 
-      expect(find.text('Sign in'), findsWidgets);
+      expect(find.text('Skip'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('Slide to get started'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
+      await tester.pumpAndSettle();
+      expect(find.text('Login to Your Account'), findsOneWidget);
       expect(api.paths, isEmpty);
+    });
+
+    testWidgets('signing up asks for the role and a driver lands on the Driver tab', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _Api((path) => switch (path) {
+            '/auth/register' => _ok({}),
+            '/auth/otp/verify' => _ok({'user': _user, 'tokens': _tokens('r1')}),
+            _ => _ok({'user': _user}),
+          });
+      await pumpApp(tester, MemorySessionStore(), api);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Slide to get started'));
+      await tester.pumpAndSettle();
+
+      Finder field(String label) => find.widgetWithText(TextFormField, label);
+      await tester.enterText(field('First name'), 'Nimal');
+      await tester.enterText(field('Last name'), 'Silva');
+      await tester.enterText(field('Mobile number'), '771234567');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('Password'), 'Abcd1234');
+      await tester.enterText(field('Confirm password'), 'Abcd1234');
+      await tester.tap(find.text('Send OTP'));
+      await tester.pumpAndSettle();
+      for (final digit in '123456'.split('')) {
+        await tester.tap(find.bySemanticsLabel(digit));
+      }
+      await tester.tap(find.text('Verify code'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Continue as passenger'), findsOneWidget);
+      await tester.tap(find.text('Driver'));
+      await tester.pump();
+      await tester.tap(find.text('Continue as driver'));
+      await tester.pumpAndSettle();
+
+      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.selectedIndex, 2);
+      expect(api.paths, containsAllInOrder(['/auth/register', '/auth/otp/verify']));
     });
 
     testWidgets('sign in uses the last API address after the session has ended', (tester) async {
