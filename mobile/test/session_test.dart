@@ -42,6 +42,18 @@ class _Api {
 }
 
 void main() {
+  test('the store remembers the app mode and keeps it when the token is cleared', () async {
+    final store = MemorySessionStore(baseUrl: _url, refreshToken: 'r1');
+    expect((await store.read()).mode, isNull);
+
+    await store.saveMode(AppMode.driver);
+    await store.clearToken();
+
+    final saved = await store.read();
+    expect(saved.mode, AppMode.driver);
+    expect(saved.refreshToken, isNull);
+  });
+
   group('AuthService', () {
     test('signing in saves the refresh token and API address', () async {
       final store = MemorySessionStore();
