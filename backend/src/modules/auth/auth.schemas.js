@@ -27,12 +27,14 @@ const email = z.string().trim().toLowerCase().email().max(254);
 const selectableRole = z.enum(SELECTABLE_ROLES);
 
 // Everyone signs up as a passenger. A passenger becomes a driver in the app (POST /drivers).
+// wantsToDrive only says which side of the app to open, not the role.
 const register = z.strictObject({
   firstName: personName,
   lastName: personName,
   phone,
   email: email.optional(),
   password: newPassword,
+  wantsToDrive: z.boolean().optional(),
 });
 
 const login = z.strictObject({

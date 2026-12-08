@@ -52,7 +52,7 @@ async function startSession(user, client) {
  * can be registered again, so a stranger who enters your number cannot lock you out of it.
  * Every new account is a passenger. Drivers register from inside the app (POST /drivers).
  */
-async function register({ firstName, lastName, phone, email, password }) {
+async function register({ firstName, lastName, phone, email, password, wantsToDrive = false }) {
   const role = ROLES.PASSENGER;
   const existing = await userRepository.findByPhone(phone);
   if (existing && existing.status !== USER_STATUS.PENDING_VERIFICATION) {
@@ -69,6 +69,7 @@ async function register({ firstName, lastName, phone, email, password }) {
       email,
       passwordHash,
       role,
+      wantsToDrive,
     });
   }
 
@@ -79,6 +80,7 @@ async function register({ firstName, lastName, phone, email, password }) {
     email,
     passwordHash,
     role,
+    wantsToDrive,
     status: USER_STATUS.PENDING_VERIFICATION,
   });
   await otpService.issue(phone, OTP_PURPOSE.REGISTER);
