@@ -13,6 +13,8 @@ import 'features/account/edit_profile_screen.dart' show SaveProfile;
 import 'features/account/splash_screen.dart';
 import 'features/bookings/bookings.dart';
 import 'features/driver/driver.dart';
+import 'features/driver_mode/driver_account_screen.dart';
+import 'features/driver_mode/driver_dashboard_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/ratings/ratings.dart';
@@ -48,8 +50,8 @@ class _RideshareAppState extends State<RideshareApp> {
   /// Which screen a signed-out user sees. A new install starts on onboarding.
   _Intro _intro = _Intro.signIn;
 
-  /// Opens home on the Driver tab once, after a new user picks driver.
-  bool _startOnDriverTab = false;
+  /// Passenger or driver mode, as last chosen on this phone. Null until the user picks one.
+  String? _mode;
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _RideshareAppState extends State<RideshareApp> {
   /// Signs the user back in if a refresh token was saved the last time the app ran.
   Future<void> _restoreSession() async {
     final saved = await widget.store.read();
+    _mode = saved.mode;
     final baseUrl = saved.baseUrl;
     final refreshToken = saved.refreshToken;
     if (!mounted) return;
@@ -118,8 +121,20 @@ class _RideshareAppState extends State<RideshareApp> {
 
   /// A new account opens on the side the user picked in the first sign-up step.
   void _signedUp(AuthService auth, StartRole role) {
-    _startOnDriverTab = role == StartRole.driver;
+    _setMode(role == StartRole.driver ? AppMode.driver : AppMode.passenger);
     _signedIn(auth);
+  }
+
+  /// Changes between the passenger and driver tabs, and remembers the choice for the next launch.
+  void _setMode(String mode) {
+    setState(() => _mode = mode);
+    widget.store.saveMode(mode);
+  }
+
+  /// Drivers open in driver mode until they switch. Everyone else opens in passenger mode.
+  bool _inDriverMode(AppUser user) {
+    if (!user.showsDriverSide) return false;
+    return (_mode ?? (user.isDriver ? AppMode.driver : AppMode.passenger)) == AppMode.driver;
   }
 
   void _openSignUp(BuildContext context) {
@@ -141,7 +156,6 @@ class _RideshareAppState extends State<RideshareApp> {
     await _auth?.logout();
     setState(() {
       _intro = _Intro.signIn;
-      _startOnDriverTab = false;
       _auth = null;
       _trips = null;
       _drivers = null;
@@ -194,12 +208,13 @@ class _RideshareAppState extends State<RideshareApp> {
     if (mounted) setState(() {});
   }
 
-  /// Registering makes this user a driver on the server, so the app shows the driver tabs too.
+  /// Registering makes this user a driver on the server, so the app changes to the driver tabs.
   void _becameDriver() {
     final auth = _auth;
     final user = auth?.user;
     if (auth == null || user == null) return;
     setState(() => auth.user = user.copyWith(role: 'DRIVER'));
+    _setMode(AppMode.driver);
     _checkDriverVehicle();
   }
 
@@ -231,8 +246,12 @@ class _RideshareAppState extends State<RideshareApp> {
 
   Widget _home(AppUser? user) {
     if (user != null) {
+      final driverMode = _inDriverMode(user);
       return HomeShell(
-        startOnDriverTab: _startOnDriverTab,
+        // A new key starts the other mode on its first tab.
+        key: ValueKey(driverMode),
+        driverMode: driverMode,
+        onSwitchMode: () => _setMode(driverMode ? AppMode.passenger : AppMode.driver),
         user: user,
         drivers: _drivers!,
         onSignOut: _signOut,
@@ -282,8 +301,11 @@ enum _Intro { onboarding, getStarted, signIn }
 class HomeShell extends StatefulWidget {
   final AppUser user;
 
-  /// Opens on the Driver tab instead of Home.
-  final bool startOnDriverTab;
+  /// Shows the driver tabs: Home, Create trip, Earnings and Account.
+  final bool driverMode;
+
+  /// Changes between passenger and driver mode.
+  final VoidCallback onSwitchMode;
   final DriverRepository drivers;
   final Future<void> Function() onSignOut;
   final VoidCallback onBecameDriver;
@@ -299,24 +321,23 @@ class HomeShell extends StatefulWidget {
     required this.onSaveProfile,
     required this.bookings,
     required this.ratings,
-    this.startOnDriverTab = false,
+    this.driverMode = false,
+    required this.onSwitchMode,
   });
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
-/// The bottom tabs. Passengers get Notifications where the driver side has its tabs.
-enum _Tab { home, myTrips, search, driver, notifications, account }
+/// The bottom tabs. Passenger mode has the first four, driver mode the last four.
+enum _Tab { home, search, notifications, account, driverHome, createTrip, earnings, driverAccount }
 
 class _HomeShellState extends State<HomeShell> {
-  late _Tab _tab = widget.startOnDriverTab && widget.user.showsDriverSide ? _Tab.driver : _Tab.home;
+  late _Tab _tab = widget.driverMode ? _Tab.driverHome : _Tab.home;
 
   /// The tabs this user sees, in order.
-  List<_Tab> get _tabs {
-    final user = widget.user;
-    if (!user.showsDriverSide) return const [_Tab.home, _Tab.search, _Tab.notifications, _Tab.account];
-    return [_Tab.home, if (user.isDriver) _Tab.myTrips, _Tab.search, _Tab.driver, _Tab.account];
-  }
+  List<_Tab> get _tabs => widget.driverMode
+      ? const [_Tab.driverHome, _Tab.createTrip, _Tab.earnings, _Tab.driverAccount]
+      : const [_Tab.home, _Tab.search, _Tab.notifications, _Tab.account];
 
   void _go(_Tab tab) => setState(() => _tab = tab);
 
@@ -331,6 +352,12 @@ class _HomeShellState extends State<HomeShell> {
         MaterialPageRoute<void>(builder: (_) => MyBookingsScreen(api: widget.bookings)),
       );
 
+  void _openRatings() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ReceivedRatingsScreen(api: widget.ratings, userId: widget.user.id),
+        ),
+      );
+
   Widget _page(_Tab tab) {
     final user = widget.user;
     final driverSide = user.showsDriverSide;
@@ -338,33 +365,43 @@ class _HomeShellState extends State<HomeShell> {
       _Tab.home => HomeScreen(
           user: user,
           onFindRide: () => _go(_Tab.search),
-          onOpenDriver: driverSide ? () => _go(_Tab.driver) : null,
+          onOpenDriver: driverSide ? widget.onSwitchMode : null,
           onOpenBookings: _openBookings,
-          onOpenMyTrips: user.isDriver ? () => _go(_Tab.myTrips) : null,
+          onOpenMyTrips: user.isDriver ? widget.onSwitchMode : null,
           onOpenAccount: () => _go(_Tab.account),
         ),
-      _Tab.myTrips => const DriverTripsScreen(),
       _Tab.search => const SearchTripsScreen(),
-      _Tab.driver => DriverHomeScreen(repository: widget.drivers, onBecameDriver: widget.onBecameDriver),
       _Tab.notifications => const NotificationsScreen(),
       _Tab.account => AccountScreen(
           user: user,
           onSaveProfile: widget.onSaveProfile,
           onSignOut: widget.onSignOut,
-          onOpenDriver: user.role == 'ADMIN'
-              ? null
-              : driverSide
-                  ? () => _go(_Tab.driver)
-                  : _openDriverPage,
+          onSwitchToDriver: driverSide ? widget.onSwitchMode : null,
+          onOpenDriver: user.role == 'ADMIN' || driverSide ? null : _openDriverPage,
           onRateTrips: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => PendingRatingsScreen(api: widget.ratings)),
           ),
-          onOpenRatings: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ReceivedRatingsScreen(api: widget.ratings, userId: user.id),
-            ),
-          ),
+          onOpenRatings: _openRatings,
           onOpenBookings: _openBookings,
+        ),
+      _Tab.driverHome => DriverDashboardScreen(
+          user: user,
+          repository: widget.drivers,
+          onOpenEarnings: () => _go(_Tab.earnings),
+          onCreateTrip: () => _go(_Tab.createTrip),
+          onOpenAccount: () => _go(_Tab.driverAccount),
+          onBecameDriver: widget.onBecameDriver,
+        ),
+      _Tab.createTrip => const CreateTripScreen(),
+      _Tab.earnings => DriverEarningsScreen(repository: widget.drivers),
+      _Tab.driverAccount => DriverAccountScreen(
+          user: user,
+          repository: widget.drivers,
+          onSaveProfile: widget.onSaveProfile,
+          onSignOut: widget.onSignOut,
+          onSwitchToPassenger: widget.onSwitchMode,
+          onOpenRatings: _openRatings,
+          onBecameDriver: widget.onBecameDriver,
         ),
     };
   }
@@ -375,25 +412,38 @@ class _HomeShellState extends State<HomeShell> {
             selectedIcon: Icon(Icons.home),
             label: 'Home',
           ),
-        _Tab.myTrips => const NavigationDestination(icon: Icon(Icons.directions_car), label: 'My trips'),
         _Tab.search => const NavigationDestination(icon: Icon(Icons.search), label: 'Find a ride'),
-        _Tab.driver => const NavigationDestination(icon: Icon(Icons.badge_outlined), label: 'Driver'),
         _Tab.notifications => const NavigationDestination(
             icon: Icon(Icons.notifications_none),
             selectedIcon: Icon(Icons.notifications),
             label: 'Notifications',
           ),
-        _Tab.account => const NavigationDestination(
+        _Tab.account || _Tab.driverAccount => const NavigationDestination(
             icon: Icon(Icons.account_circle_outlined),
             selectedIcon: Icon(Icons.account_circle),
             label: 'Account',
+          ),
+        _Tab.driverHome => const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+        _Tab.createTrip => const NavigationDestination(
+            icon: Icon(Icons.add_circle_outline),
+            selectedIcon: Icon(Icons.add_circle),
+            label: 'Create trip',
+          ),
+        _Tab.earnings => const NavigationDestination(
+            icon: Icon(Icons.payments_outlined),
+            selectedIcon: Icon(Icons.payments),
+            label: 'Earnings',
           ),
       };
 
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs;
-    // A tab can go away, as when a passenger becomes a driver, so fall back to Home.
+    // A tab can go away, so fall back to the first one.
     final index = tabs.contains(_tab) ? tabs.indexOf(_tab) : 0;
     return Scaffold(
       body: IndexedStack(index: index, children: [for (final tab in tabs) _page(tab)]),

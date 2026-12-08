@@ -33,6 +33,7 @@ Future<({List<_Saved> saved, List<String> events})> _pump(
   WidgetTester tester, {
   AppUser user = _nimal,
   bool withDriver = true,
+  bool driverMode = false,
   Object? saveError,
 }) async {
   tester.view.physicalSize = const Size(800, 1800);
@@ -50,6 +51,7 @@ Future<({List<_Saved> saved, List<String> events})> _pump(
       },
       onSignOut: () async => events.add('signed out'),
       onOpenDriver: withDriver ? () => events.add('driver') : null,
+      onSwitchToDriver: driverMode ? () => events.add('driver mode') : null,
     ),
   ));
   return (saved: saved, events: events);
@@ -93,6 +95,13 @@ void main() {
       await _pump(tester, user: _nimal.copyWith(role: 'DRIVER'));
       expect(find.text('Driver profile'), findsOneWidget);
       expect(find.text('Driver'), findsOneWidget);
+    });
+
+    testWidgets('someone who drives can switch to driver mode', (tester) async {
+      final result = await _pump(tester, user: _nimal.copyWith(role: 'DRIVER'), withDriver: false, driverMode: true);
+      expect(find.text('Driver profile'), findsNothing);
+      await tester.tap(find.text('Switch to driver mode'));
+      expect(result.events, ['driver mode']);
     });
 
     testWidgets('admins have no driver link', (tester) async {

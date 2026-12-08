@@ -42,6 +42,18 @@ class _Api {
 }
 
 void main() {
+  test('the store remembers the app mode and keeps it when the token is cleared', () async {
+    final store = MemorySessionStore(baseUrl: _url, refreshToken: 'r1');
+    expect((await store.read()).mode, isNull);
+
+    await store.saveMode(AppMode.driver);
+    await store.clearToken();
+
+    final saved = await store.read();
+    expect(saved.mode, AppMode.driver);
+    expect(saved.refreshToken, isNull);
+  });
+
   group('AuthService', () {
     test('signing in saves the refresh token and API address', () async {
       final store = MemorySessionStore();
@@ -186,7 +198,7 @@ void main() {
       expect(api.paths, isEmpty);
     });
 
-    testWidgets('sign-up asks for the role first and a driver lands on the Driver tab', (tester) async {
+    testWidgets('sign-up asks for the role first and a driver lands in driver mode', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -200,7 +212,8 @@ void main() {
                 'user': {..._user, 'wantsToDrive': true},
               }),
           });
-      await pumpApp(tester, MemorySessionStore(), api);
+      final store = MemorySessionStore();
+      await pumpApp(tester, store, api);
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Slide to get started'));
@@ -229,11 +242,12 @@ void main() {
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(bar.destinations.map((d) => (d as NavigationDestination).label), [
         'Home',
-        'Find a ride',
-        'Driver',
+        'Create trip',
+        'Earnings',
         'Account',
       ]);
-      expect(bar.selectedIndex, 2);
+      expect(bar.selectedIndex, 0);
+      expect(store.mode, AppMode.driver);
       expect(api.paths, containsAllInOrder(['/auth/register', '/auth/otp/verify']));
     });
 
@@ -294,6 +308,59 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(AppBar, 'Driver'), findsOneWidget);
+    });
+
+    testWidgets('a driver opens in driver mode and can switch to passenger mode and back', (tester) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final driver = {..._user, 'role': 'DRIVER'};
+      final api = _Api((path) {
+        if (path == '/auth/refresh') return _ok({'tokens': _tokens('r2')});
+        if (path == '/users/me') return _ok({'user': driver});
+        return _fail(404);
+      });
+      final store = MemorySessionStore(baseUrl: _url, refreshToken: 'r1');
+      await pumpApp(tester, store, api);
+
+      List<String> tabs() => tester
+          .widget<NavigationBar>(find.byType(NavigationBar))
+          .destinations
+          .map((d) => (d as NavigationDestination).label)
+          .toList();
+      expect(tabs(), ['Home', 'Create trip', 'Earnings', 'Account']);
+
+      await tester.tap(find.text('Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch'));
+      await tester.pumpAndSettle();
+      expect(tabs(), ['Home', 'Find a ride', 'Notifications', 'Account']);
+      expect(store.mode, AppMode.passenger);
+
+      await tester.tap(find.text('Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch to driver mode'));
+      await tester.pumpAndSettle();
+      expect(tabs(), ['Home', 'Create trip', 'Earnings', 'Account']);
+      expect(store.mode, AppMode.driver);
+    });
+
+    testWidgets('the app remembers passenger mode for a driver', (tester) async {
+      final driver = {..._user, 'role': 'DRIVER'};
+      final api = _Api((path) {
+        if (path == '/auth/refresh') return _ok({'tokens': _tokens('r2')});
+        if (path == '/users/me') return _ok({'user': driver});
+        return _fail(404);
+      });
+      await pumpApp(tester, MemorySessionStore(baseUrl: _url, refreshToken: 'r1', mode: AppMode.passenger), api);
+
+      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.destinations.map((d) => (d as NavigationDestination).label), [
+        'Home',
+        'Find a ride',
+        'Notifications',
+        'Account',
+      ]);
     });
 
     testWidgets('an expired session goes to sign in and forgets the token', (tester) async {

@@ -17,7 +17,12 @@ http.Response _ok(Object data, {Object? meta}) => http.Response(
     );
 
 http.Response _fail(int status, String code, String message) => http.Response(
-      jsonEncode({'success': false, 'message': message, 'data': null, 'meta': {'code': code}}),
+      jsonEncode({
+        'success': false,
+        'message': message,
+        'data': null,
+        'meta': {'code': code}
+      }),
       status,
     );
 
@@ -82,7 +87,9 @@ void main() {
     });
 
     test('reads a profile and points file links at the address the app uses', () async {
-      final repository = _repository((_) async => _ok({'driver': _driver(documents: ['NIC_FRONT'])}));
+      final repository = _repository((_) async => _ok({
+            'driver': _driver(documents: ['NIC_FRONT'])
+          }));
 
       final driver = (await repository.myProfile())!;
 
@@ -160,7 +167,9 @@ void main() {
     });
 
     testWidgets('shows how many documents are left', (tester) async {
-      final repository = _repository((_) async => _ok({'driver': _driver(documents: ['NIC_FRONT'])}));
+      final repository = _repository((_) async => _ok({
+            'driver': _driver(documents: ['NIC_FRONT'])
+          }));
 
       await _show(tester, DriverHomeScreen(repository: repository));
       await tester.pumpAndSettle();
@@ -194,8 +203,8 @@ void main() {
     });
 
     testWidgets('an approved driver with an approved vehicle is told they can offer trips', (tester) async {
-      ApiClient api(MockClientHandler handler) =>
-          ApiClient(baseUrl: 'http://10.0.2.2:4000/api/v1', tokenProvider: () async => 'token', httpClient: MockClient(handler));
+      ApiClient api(MockClientHandler handler) => ApiClient(
+          baseUrl: 'http://10.0.2.2:4000/api/v1', tokenProvider: () async => 'token', httpClient: MockClient(handler));
       final repository = _repository((_) async => _ok({'driver': _driver(verification: 'APPROVED')}));
       tester.view.physicalSize = const Size(900, 1800);
       tester.view.devicePixelRatio = 1;
@@ -426,50 +435,116 @@ void main() {
   });
 
   group('DriverEarningsScreen and DriverTripHistoryScreen', () {
-    testWidgets('earnings show the summary', (tester) async {
-      final repository = _repository((_) async => _ok({
-            'earnings': {
-              'currency': 'LKR',
-              'seatEarnings': 0,
-              'cargoEarnings': 0,
-              'platformFees': 0,
-              'paidOut': 0,
-              'pendingPayout': 0,
-              'completedTrips': 3,
-            },
-          }));
+    Map<String, dynamic> earnings({int seat = 0, int trips = 3, List<Map<String, dynamic>> monthly = const []}) => {
+          'earnings': {
+            'currency': 'LKR',
+            'seatEarnings': seat,
+            'cargoEarnings': 0,
+            'platformFees': 0,
+            'paidOut': 0,
+            'pendingPayout': 0,
+            'completedTrips': trips,
+            'monthly': monthly,
+          },
+        };
 
-      await _show(tester, DriverEarningsScreen(repository: repository));
+    /// Answers the earnings and recent-trips calls, and records each earnings query.
+    DriverRepository earningsRepository(Map<String, dynamic> data, {List<Map<String, String>>? asked}) =>
+        _repository((request) async {
+          if (request.url.path.endsWith('/drivers/me/trips')) {
+            return _ok({
+              'trips': [
+                {
+                  'id': 't1',
+                  'originName': 'Kandy',
+                  'destinationName': 'Colombo',
+                  'status': 'COMPLETED',
+                  'departureAt': '2026-12-05T02:00:00.000Z',
+                  'seatsOffered': 3,
+                },
+              ],
+            }, meta: {
+              'page': 1,
+              'totalPages': 1
+            });
+          }
+          asked?.add(request.url.queryParameters);
+          return _ok(data);
+        });
+
+    testWidgets('earnings show this month, the breakdown and recent trips', (tester) async {
+      final asked = <Map<String, String>>[];
+      await _show(
+        tester,
+        DriverEarningsScreen(
+          repository: earningsRepository(earnings(seat: 450000), asked: asked),
+          clock: () => DateTime(2026, 12, 9, 9),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('Seat earnings'), findsOneWidget);
+      expect(find.text('Earned in December'), findsOneWidget);
+      expect(find.text('LKR 4,500'), findsNWidgets(2)); // the total and Seat earnings
       expect(find.text('Completed trips'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
+      expect(find.text('LKR 1,500'), findsOneWidget); // average a trip
       expect(find.text('No completed trips in this period yet.'), findsOneWidget);
+      expect(find.text('Kandy → Colombo'), findsOneWidget);
+      expect(asked, [
+        {'from': '2026-12-01', 'to': '2026-12-09'},
+        {'from': '2026-07-01', 'to': '2026-12-09'},
+      ]);
+    });
+
+    testWidgets('Week and Year change the period asked for', (tester) async {
+      final asked = <Map<String, String>>[];
+      await _show(
+        tester,
+        DriverEarningsScreen(
+            repository: earningsRepository(earnings(), asked: asked), clock: () => DateTime(2026, 12, 9)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Week'));
+      await tester.pumpAndSettle();
+      expect(find.text('Earned in the last 7 days'), findsOneWidget);
+      expect(asked[2], {'from': '2026-12-03', 'to': '2026-12-09'});
+
+      await tester.tap(find.text('Year'));
+      await tester.pumpAndSettle();
+      expect(find.text('Earned in 2026'), findsOneWidget);
+      expect(asked[4], {'from': '2026-01-01', 'to': '2026-12-09'});
+    });
+
+    testWidgets('Trip history opens every trip', (tester) async {
+      await _show(tester, DriverEarningsScreen(repository: earningsRepository(earnings())));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Trip history'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DriverTripHistoryScreen), findsOneWidget);
+    });
+
+    testWidgets('the earnings tab fits a 320 px wide screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: DriverEarningsScreen(repository: earningsRepository(earnings()))));
+      await tester.pumpAndSettle();
+      expect(find.text('Earnings'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('earnings chart shows a bar per month, with the empty months filled in', (tester) async {
-      final repository = _repository((_) async => _ok({
-            'earnings': {
-              'currency': 'LKR',
-              'seatEarnings': 420000,
-              'cargoEarnings': 0,
-              'platformFees': 0,
-              'paidOut': 0,
-              'pendingPayout': 0,
-              'completedTrips': 3,
-              'monthly': [
-                {'month': '2026-01', 'completedTrips': 1, 'seatEarnings': 300000},
-                {'month': '2026-03', 'completedTrips': 2, 'seatEarnings': 120000},
-              ],
-            },
-          }));
+      final repository = earningsRepository(earnings(seat: 420000, monthly: [
+        {'month': '2026-01', 'completedTrips': 1, 'seatEarnings': 300000},
+        {'month': '2026-03', 'completedTrips': 2, 'seatEarnings': 120000},
+      ]));
 
       await _show(tester, DriverEarningsScreen(repository: repository));
       await tester.pumpAndSettle();
 
       expect(find.text('Seat earnings by month'), findsOneWidget);
-      expect(find.text('LKR 4,200'), findsOneWidget);
+      expect(find.text('LKR 4,200'), findsNWidgets(2));
       for (final month in ['Jan', 'Feb', 'Mar']) {
         expect(find.text(month), findsOneWidget);
       }
@@ -477,8 +552,7 @@ void main() {
       expect(find.text('1.2k'), findsOneWidget);
       expect(find.text('0'), findsOneWidget); // February
 
-      double barHeight(int month) =>
-          tester.getSize(find.byKey(ValueKey('earnings-bar-2026-$month'))).height;
+      double barHeight(int month) => tester.getSize(find.byKey(ValueKey('earnings-bar-2026-$month'))).height;
       expect(barHeight(1), greaterThan(barHeight(3)));
       expect(barHeight(3), greaterThan(barHeight(2)));
       final semantics = tester.ensureSemantics();
@@ -575,7 +649,9 @@ void main() {
       await _show(
         tester,
         DriverDocumentsScreen(
-          repository: _repository(failOnce(() => {'driver': _driver(documents: ['NIC_FRONT'])})),
+          repository: _repository(failOnce(() => {
+                'driver': _driver(documents: ['NIC_FRONT'])
+              })),
           pickFile: () async => null,
         ),
       );
