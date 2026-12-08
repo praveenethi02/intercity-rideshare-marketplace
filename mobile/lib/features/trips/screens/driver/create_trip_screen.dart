@@ -3,17 +3,19 @@ import 'package:flutter/material.dart';
 import '../../../../core/api_client.dart';
 import '../../../../core/app_services.dart';
 import '../../../../core/formatters.dart';
+import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../data/towns.dart';
 import '../../models/saved_route.dart';
 import '../../models/trip.dart';
 import '../../models/trip_draft.dart';
 import '../../widgets/stop_list_editor.dart';
-import '../../widgets/trip_widgets.dart';
 import 'driver_trip_detail_screen.dart';
 import 'saved_routes_screen.dart';
 
-/// 4-step wizard: Route → Schedule → Seats & price → Review.
+/// One page to offer a trip: route and stops, when it leaves, seats, how passengers pay, then
+/// Save draft or Publish trip. Works as the driver's Create trip tab and as a page opened from
+/// My trips or a saved route.
 class CreateTripScreen extends StatefulWidget {
   /// Optional: start from a saved route.
   final SavedRoute? fromSavedRoute;
@@ -24,33 +26,38 @@ class CreateTripScreen extends StatefulWidget {
 }
 
 class _CreateTripScreenState extends State<CreateTripScreen> {
-  int _step = 0;
   bool _saving = false;
 
-  // step 1: route
   late List<TripStop> _stops;
-
-  // step 2: schedule
   late DateTime _departure;
   DateTime? _arrival;
 
-  // step 3: seats & price
   String _mode = PricingMode.fixed;
   int _seats = 3;
   final _priceCtrl = TextEditingController();
   bool _cargo = false;
   final _cargoCtrl = TextEditingController(text: '50');
   final _notesCtrl = TextEditingController();
-  final _priceFormKey = GlobalKey<FormState>();
+  final _formKey = GlobalKey<FormState>();
 
   @override
   void initState() {
     super.initState();
-    _stops = widget.fromSavedRoute?.stops.toList() ?? [kTowns[0], kTowns[8]]; // Colombo Fort -> Kandy
+    _reset();
+  }
+
+  /// The empty form: Colombo Fort to Kandy, or the saved route, leaving tomorrow at 06:00.
+  void _reset() {
+    _stops = widget.fromSavedRoute?.stops.toList() ?? [kTowns[0], kTowns[8]];
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     _departure = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 6, 0);
+    _arrival = null;
+    _mode = PricingMode.fixed;
     final max = AppServices.of(context).maxSeatsToOffer;
-    if (_seats > max) _seats = max;
+    _seats = 3 > max ? max : 3;
+    _priceCtrl.clear();
+    _cargo = false;
+    _notesCtrl.clear();
   }
 
   @override
@@ -61,31 +68,15 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     super.dispose();
   }
 
-  // ---------- validation per step ----------
-  String? _stepError(int step) {
-    switch (step) {
-      case 0:
-        return TripRules.checkStops(_stops);
-      case 1:
-        return TripRules.checkDeparture(_departure, DateTime.now()) ?? TripRules.checkArrival(_arrival, _departure);
-      case 2:
-        return _priceFormKey.currentState?.validate() == false ? 'Fix the highlighted fields' : null;
-      default:
-        return null;
-    }
-  }
+  /// The first problem that stops the trip from being saved, or null.
+  String? _problem() =>
+      TripRules.checkStops(_stops) ??
+      TripRules.checkDeparture(_departure, DateTime.now()) ??
+      TripRules.checkArrival(_arrival, _departure) ??
+      (_formKey.currentState?.validate() == false ? 'Fix the highlighted fields' : null);
 
-  void _next() {
-    final error = _stepError(_step);
-    if (error != null) {
-      showSnack(context, error);
-      return;
-    }
-    if (_step < 3) setState(() => _step++);
-  }
-
-  TripDraft _buildDraft() => TripDraft(
-        vehicleId: AppServices.of(context).driverVehicleId!,
+  TripDraft _buildDraft(String vehicleId) => TripDraft(
+        vehicleId: vehicleId,
         pricingMode: _mode,
         departureTime: _departure,
         estArrivalTime: _arrival,
@@ -98,24 +89,29 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
       );
 
   Future<void> _save({required bool publish}) async {
-    for (var s = 0; s < 3; s++) {
-      final error = _stepError(s);
-      if (error != null) {
-        setState(() => _step = s);
-        showSnack(context, error);
-        return;
-      }
+    final problem = _problem();
+    if (problem != null) {
+      showSnack(context, problem);
+      return;
     }
+    final services = AppServices.of(context);
+    final vehicleId = services.driverVehicleId;
+    if (vehicleId == null) return;
     setState(() => _saving = true);
-    final repo = AppServices.of(context).trips;
     try {
-      var trip = await repo.createTrip(_buildDraft());
-      if (publish) trip = await repo.publish(trip.id);
+      var trip = await services.trips.createTrip(_buildDraft(vehicleId));
+      if (publish) trip = await services.trips.publish(trip.id);
       if (!mounted) return;
       showSnack(context, publish ? 'Trip published' : 'Saved as draft');
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => DriverTripDetailScreen(tripId: trip.id)),
-      );
+      final detail = MaterialPageRoute<void>(builder: (_) => DriverTripDetailScreen(tripId: trip.id));
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pushReplacement(detail);
+      } else {
+        // The Create trip tab stays, so empty it for the next trip.
+        setState(_reset);
+        navigator.push(detail);
+      }
     } on ApiException catch (e) {
       if (mounted) showSnack(context, e.toString());
     } finally {
@@ -144,202 +140,286 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 
-  // ---------- step content ----------
-  Widget _routeStep() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        StopListEditor(stops: _stops, onChanged: (s) => setState(() => _stops = s)),
-        OutlinedButton.icon(
-          onPressed: _useSavedRoute,
-          icon: const Icon(Icons.bookmarks_outlined),
-          label: const Text('Use a saved route'),
-        ),
-      ]);
-
-  Widget _scheduleStep() => Column(children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.schedule),
-          title: const Text('Departure'),
-          subtitle: Text(formatDateTime(_departure)),
-          trailing: const Icon(Icons.edit_calendar),
-          onTap: () async {
-            final picked = await _pickDateTime(_departure);
-            if (picked != null) setState(() => _departure = picked);
-          },
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.flag_outlined),
-          title: const Text('Estimated arrival (optional)'),
-          subtitle: Text(_arrival == null
-              ? 'Not set'
-              : '${formatDateTime(_arrival!)} (${formatDuration(_arrival!.difference(_departure))})'),
-          trailing: _arrival == null
-              ? const Icon(Icons.edit_calendar)
-              : IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(() => _arrival = null)),
-          onTap: () async {
-            final picked = await _pickDateTime(_arrival ?? _departure.add(const Duration(hours: 3)));
-            if (picked != null) setState(() => _arrival = picked);
-          },
-        ),
-      ]);
-
-  Widget _priceStep() {
-    final maxSeats = AppServices.of(context).maxSeatsToOffer;
-    return Form(
-      key: _priceFormKey,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: PricingMode.fixed, label: Text('Fixed price'), icon: Icon(Icons.sell)),
-            ButtonSegment(value: PricingMode.auction, label: Text('Seat auction'), icon: Icon(Icons.gavel)),
-          ],
-          selected: {_mode},
-          onSelectionChanged: (s) => setState(() => _mode = s.first),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _mode == PricingMode.fixed
-              ? 'Passengers book at the price you set.'
-              : 'Passengers bid for seats; the highest bids win.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 16),
-        Row(children: [
-          const Expanded(child: Text('Seats to offer')),
-          NumberStepper(value: _seats, max: maxSeats, onChanged: (v) => setState(() => _seats = v)),
-        ]),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: _priceCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: _mode == PricingMode.fixed ? 'Seat price, full route (LKR)' : 'Starting bid, full route (LKR)',
-            helperText: 'Shorter trips inside your route are priced by distance',
-            prefixText: 'LKR ',
-          ),
-          validator: (v) {
-            final cents = parseLkrToCents(v ?? '');
-            if (cents == null) return 'Enter an amount';
-            if (cents > 10000000) return 'Maximum is LKR 100,000';
-            return null;
-          },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Carry cargo on this trip'),
-          subtitle: const Text('Customers can send parcels along your route'),
-          value: _cargo,
-          onChanged: (v) => setState(() => _cargo = v),
-        ),
-        if (_cargo)
-          TextFormField(
-            controller: _cargoCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Cargo space (kg)', suffixText: 'kg'),
-            validator: (v) {
-              final kg = double.tryParse(v ?? '');
-              if (kg == null || kg <= 0) return 'Enter the weight you can carry';
-              if (kg > TripRules.maxCargoKg) return 'Maximum is ${TripRules.maxCargoKg.round()} kg';
-              return null;
-            },
-          ),
-        TextFormField(
-          controller: _notesCtrl,
-          maxLength: TripRules.maxNotes,
-          maxLines: 2,
-          decoration: const InputDecoration(labelText: 'Notes for passengers (optional)', hintText: 'e.g. AC car, no smoking'),
-        ),
-      ]),
-    );
-  }
-
-  Widget _reviewStep() {
-    final price = parseLkrToCents(_priceCtrl.text) ?? 0;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      RouteTimeline(stops: _stops),
-      const Divider(),
-      InfoRow(icon: Icons.schedule, label: 'Departure', value: formatDateTime(_departure)),
-      if (_arrival != null) InfoRow(icon: Icons.flag_outlined, label: 'Arrival', value: formatDateTime(_arrival!)),
-      InfoRow(icon: Icons.sell, label: 'Pricing', value: PricingMode.label(_mode)),
-      InfoRow(icon: Icons.event_seat, label: 'Seats', value: '$_seats'),
-      InfoRow(
-        icon: Icons.payments_outlined,
-        label: _mode == PricingMode.fixed ? 'Seat price (full route)' : 'Starting bid (full route)',
-        value: formatLkr(price),
-      ),
-      if (_cargo) InfoRow(icon: Icons.inventory_2_outlined, label: 'Cargo space', value: '${_cargoCtrl.text} kg'),
-      if (_notesCtrl.text.trim().isNotEmpty) InfoRow(icon: Icons.notes, label: 'Notes', value: _notesCtrl.text.trim()),
-      const SizedBox(height: 8),
-      Text(
-        'Distance and per-stop prices are calculated by the server after saving.',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-    ]);
+  Future<void> _openVehicles() async {
+    await Navigator.of(context).pushNamed('/vehicles');
+    if (mounted) await AppServices.of(context).checkDriverVehicle?.call();
   }
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    final hasVehicle = context.dependOnInheritedWidgetOfExactType<AppServices>()?.driverVehicleId != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('New trip')),
-      body: Stepper(
-        currentStep: _step,
-        onStepTapped: (s) {
-          // can always go back; going forward checks the current step
-          if (s <= _step) {
-            setState(() => _step = s);
-          } else {
-            _next();
-          }
-        },
-        onStepContinue: _next,
-        onStepCancel: _step == 0 ? null : () => setState(() => _step--),
-        controlsBuilder: (context, details) {
-          if (details.stepIndex == 3) {
-            return Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Wrap(spacing: 12, runSpacing: 8, children: [
-                BusyButton(busy: _saving, onPressed: () => _save(publish: true), label: 'Save & publish'),
-                OutlinedButton(onPressed: _saving ? null : () => _save(publish: false), child: const Text('Save as draft')),
-                TextButton(onPressed: _saving ? null : details.onStepCancel, child: const Text('Back')),
-              ]),
-            );
-          }
-          return Padding(
-            padding: const EdgeInsets.only(top: 16),
+      appBar: canPop ? AppBar() : null,
+      body: SafeArea(
+        child: hasVehicle
+            ? _form()
+            : EmptyView(
+                icon: Icons.directions_car_outlined,
+                message: 'Add a vehicle and get it approved to start offering trips.',
+                action: FilledButton(onPressed: _openVehicles, child: const Text('My vehicles')),
+              ),
+      ),
+    );
+  }
+
+  Widget _form() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final maxSeats = AppServices.of(context).maxSeatsToOffer;
+    final fixed = _mode == PricingMode.fixed;
+    return Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.xl),
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Create trip',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: colors.onPrimaryContainer,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Share your empty seats on a trip you are making anyway.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _Section(
+            title: 'Route',
+            trailing: TextButton.icon(
+              onPressed: _useSavedRoute,
+              icon: const Icon(Icons.bookmarks_outlined, size: 18),
+              label: const Text('Saved routes'),
+            ),
+            child: StopListEditor(stops: _stops, onChanged: (s) => setState(() => _stops = s)),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: _PickTile(
+                label: 'LEAVES',
+                value: formatDateTime(_departure),
+                onTap: () async {
+                  final picked = await _pickDateTime(_departure);
+                  if (picked != null) setState(() => _departure = picked);
+                },
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: _PickTile(
+                label: 'ARRIVES (OPTIONAL)',
+                value: _arrival == null ? 'Not set' : formatDateTime(_arrival!),
+                onClear: _arrival == null ? null : () => setState(() => _arrival = null),
+                onTap: () async {
+                  final picked = await _pickDateTime(_arrival ?? _departure.add(const Duration(hours: 3)));
+                  if (picked != null) setState(() => _arrival = picked);
+                },
+              ),
+            ),
+          ]),
+          const SizedBox(height: AppSpacing.md),
+          _Section(
             child: Row(children: [
-              FilledButton(onPressed: details.onStepContinue, child: const Text('Next')),
-              const SizedBox(width: 12),
-              if (details.stepIndex > 0) TextButton(onPressed: details.onStepCancel, child: const Text('Back')),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Seats to share', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Your vehicle takes up to $maxSeats',
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ]),
+              ),
+              NumberStepper(value: _seats, max: maxSeats, onChanged: (v) => setState(() => _seats = v)),
             ]),
-          );
-        },
-        steps: [
-          Step(
-            title: const Text('Route'),
-            subtitle: Text(_stops.length >= 2 ? '${_stops.first.name} → ${_stops.last.name}' : ''),
-            isActive: _step >= 0,
-            state: _step > 0 ? StepState.complete : StepState.indexed,
-            content: _routeStep(),
           ),
-          Step(
-            title: const Text('Schedule'),
-            subtitle: _step > 1 ? Text(formatDateTime(_departure)) : null,
-            isActive: _step >= 1,
-            state: _step > 1 ? StepState.complete : StepState.indexed,
-            content: _scheduleStep(),
+          const SizedBox(height: AppSpacing.md),
+          _Section(
+            title: 'How passengers pay',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: PricingMode.fixed, label: Text('Fixed price')),
+                  ButtonSegment(value: PricingMode.auction, label: Text('Auction')),
+                ],
+                selected: {_mode},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setState(() => _mode = s.first),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                fixed ? 'Passengers book at the price you set.' : 'Passengers bid for seats; the highest bids win.',
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _priceCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: fixed ? 'Price a seat, full route' : 'Starting bid, full route',
+                  helperText: 'Stops on the way get a share of this by distance.',
+                  prefixText: 'LKR ',
+                ),
+                validator: (v) {
+                  final cents = parseLkrToCents(v ?? '');
+                  if (cents == null) return 'Enter an amount';
+                  if (cents > 10000000) return 'Maximum is LKR 100,000';
+                  return null;
+                },
+              ),
+            ]),
           ),
-          Step(
-            title: const Text('Seats & price'),
-            isActive: _step >= 2,
-            state: _step > 2 ? StepState.complete : StepState.indexed,
-            content: _priceStep(),
+          const SizedBox(height: AppSpacing.md),
+          _Section(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              title: Text('More options', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Cargo and notes for passengers'),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              childrenPadding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Carry cargo on this trip'),
+                  subtitle: const Text('Customers can send parcels along your route'),
+                  value: _cargo,
+                  onChanged: (v) => setState(() => _cargo = v),
+                ),
+                if (_cargo)
+                  TextFormField(
+                    controller: _cargoCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Cargo space (kg)', suffixText: 'kg'),
+                    validator: (v) {
+                      final kg = double.tryParse(v ?? '');
+                      if (kg == null || kg <= 0) return 'Enter the weight you can carry';
+                      if (kg > TripRules.maxCargoKg) return 'Maximum is ${TripRules.maxCargoKg.round()} kg';
+                      return null;
+                    },
+                  ),
+                TextFormField(
+                  controller: _notesCtrl,
+                  maxLength: TripRules.maxNotes,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes for passengers (optional)',
+                    hintText: 'e.g. AC car, no smoking',
+                  ),
+                ),
+              ],
+            ),
           ),
-          Step(
-            title: const Text('Review'),
-            isActive: _step >= 3,
-            content: _reviewStep(),
-          ),
+          const SizedBox(height: AppSpacing.xl),
+          Row(children: [
+            OutlinedButton(
+              onPressed: _saving ? null : () => _save(publish: false),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
+              child: const Text('Save draft'),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _saving ? null : () => _save(publish: true),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
+                icon: _saving
+                    ? SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary),
+                      )
+                    : const Icon(Icons.arrow_forward),
+                label: const Text('Publish trip'),
+              ),
+            ),
+          ]),
         ],
+      ),
+    );
+  }
+}
+
+/// A white card with a thin border, and an optional title row above its content.
+class _Section extends StatelessWidget {
+  final String? title;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const _Section({this.title, this.trailing, required this.child, this.padding = const EdgeInsets.all(AppSpacing.lg)});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: padding,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (title != null)
+            Row(children: [
+              Expanded(
+                child: Text(
+                  title!,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              if (trailing != null) trailing!,
+            ]),
+          child,
+        ]),
+      ),
+    );
+  }
+}
+
+/// A tappable box with a small caps label and the chosen date and time.
+class _PickTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+  final VoidCallback? onClear;
+  const _PickTile({required this.label, required this.value, required this.onTap, this.onClear});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant)),
+                const SizedBox(height: 2),
+                Text(value, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+            if (onClear != null)
+              IconButton(tooltip: 'Clear arrival', onPressed: onClear, icon: const Icon(Icons.clear, size: 18)),
+          ]),
+        ),
       ),
     );
   }
