@@ -21,7 +21,7 @@ String greetingFor(DateTime now) {
   return 'Good evening';
 }
 
-/// The first tab: a greeting, a search shortcut, popular routes and the driver invitation.
+/// The first tab: a greeting, a search shortcut, popular routes and, on the driver side, the driver banner.
 class HomeScreen extends StatelessWidget {
   final AppUser user;
 
@@ -29,7 +29,11 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onFindRide;
 
   /// Opens the Driver tab, to register or to manage the driver profile.
-  final VoidCallback onOpenDriver;
+  /// Null for passengers, who see no driver parts here.
+  final VoidCallback? onOpenDriver;
+
+  /// Opens My bookings. Shown to passengers in place of the driver shortcut.
+  final VoidCallback? onOpenBookings;
 
   /// Opens My trips. Null when the user is not a driver.
   final VoidCallback? onOpenMyTrips;
@@ -44,7 +48,8 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.user,
     required this.onFindRide,
-    required this.onOpenDriver,
+    this.onOpenDriver,
+    this.onOpenBookings,
     this.onOpenMyTrips,
     this.onOpenAccount,
     this.clock = DateTime.now,
@@ -86,9 +91,15 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: onOpenMyTrips == null
-                      ? _QuickAction(icon: Icons.badge_outlined, label: 'Become a driver', onTap: onOpenDriver)
-                      : _QuickAction(icon: Icons.directions_car, label: 'My trips', onTap: onOpenMyTrips!),
+                  child: onOpenMyTrips != null
+                      ? _QuickAction(icon: Icons.directions_car, label: 'My trips', onTap: onOpenMyTrips)
+                      : onOpenDriver != null
+                          ? _QuickAction(icon: Icons.badge_outlined, label: 'Become a driver', onTap: onOpenDriver)
+                          : _QuickAction(
+                              icon: Icons.confirmation_number_outlined,
+                              label: 'My bookings',
+                              onTap: onOpenBookings,
+                            ),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -111,24 +122,25 @@ class HomeScreen extends StatelessWidget {
               },
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-            child: user.isDriver
-                ? _Banner(
-                    icon: Icons.route,
-                    title: 'Ready for your next trip?',
-                    message: 'Publish a trip and let passengers book or bid for your empty seats.',
-                    action: 'Open my trips',
-                    onPressed: onOpenMyTrips ?? onOpenDriver,
-                  )
-                : _Banner(
-                    icon: Icons.payments_outlined,
-                    title: 'Earn from your empty seats',
-                    message: 'Driving between cities anyway? Register as a driver and share the cost of your trip.',
-                    action: 'Become a driver',
-                    onPressed: onOpenDriver,
-                  ),
-          ),
+          if (onOpenDriver case final openDriver?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+              child: user.isDriver
+                  ? _Banner(
+                      icon: Icons.route,
+                      title: 'Ready for your next trip?',
+                      message: 'Publish a trip and let passengers book or bid for your empty seats.',
+                      action: 'Open my trips',
+                      onPressed: onOpenMyTrips ?? openDriver,
+                    )
+                  : _Banner(
+                      icon: Icons.payments_outlined,
+                      title: 'Earn from your empty seats',
+                      message: 'Driving between cities anyway? Register as a driver and share the cost of your trip.',
+                      action: 'Become a driver',
+                      onPressed: openDriver,
+                    ),
+            ),
           const _SectionHeader('Why travel with us'),
           const _Feature(
             icon: Icons.gavel_outlined,

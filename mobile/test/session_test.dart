@@ -192,8 +192,13 @@ void main() {
       addTearDown(tester.view.reset);
       final api = _Api((path) => switch (path) {
             '/auth/register' => _ok({}),
-            '/auth/otp/verify' => _ok({'user': _user, 'tokens': _tokens('r1')}),
-            _ => _ok({'user': _user}),
+            '/auth/otp/verify' => _ok({
+                'user': {..._user, 'wantsToDrive': true},
+                'tokens': _tokens('r1'),
+              }),
+            _ => _ok({
+                'user': {..._user, 'wantsToDrive': true},
+              }),
           });
       await pumpApp(tester, MemorySessionStore(), api);
       await tester.tap(find.text('Skip'));
@@ -222,6 +227,12 @@ void main() {
       await tester.pumpAndSettle();
 
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.destinations.map((d) => (d as NavigationDestination).label), [
+        'Home',
+        'Find a ride',
+        'Driver',
+        'Account',
+      ]);
       expect(bar.selectedIndex, 2);
       expect(api.paths, containsAllInOrder(['/auth/register', '/auth/otp/verify']));
     });
@@ -251,6 +262,38 @@ void main() {
       expect(find.text('Find a ride'), findsWidgets);
       expect(find.text('Mobile number'), findsNothing);
       expect(store.refreshToken, 'r2');
+    });
+
+    testWidgets('a passenger gets Notifications instead of the Driver tab', (tester) async {
+      final api = _Api(working());
+      await pumpApp(tester, MemorySessionStore(baseUrl: _url, refreshToken: 'r1'), api);
+
+      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.destinations.map((d) => (d as NavigationDestination).label), [
+        'Home',
+        'Find a ride',
+        'Notifications',
+        'Account',
+      ]);
+
+      await tester.tap(find.text('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No notifications yet'), findsOneWidget);
+    });
+
+    testWidgets('a passenger can still open the driver form from Account', (tester) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _Api(working());
+      await pumpApp(tester, MemorySessionStore(baseUrl: _url, refreshToken: 'r1'), api);
+
+      await tester.tap(find.text('Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Become a driver'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'Driver'), findsOneWidget);
     });
 
     testWidgets('an expired session goes to sign in and forgets the token', (tester) async {
