@@ -12,8 +12,11 @@ class AccountScreen extends StatelessWidget {
   final SaveProfile onSaveProfile;
   final Future<void> Function() onSignOut;
 
-  /// Opens the Driver tab. Null for admins, who have no driver tab.
+  /// Opens the driver registration. Null for admins and for users who have driver mode.
   final VoidCallback? onOpenDriver;
+
+  /// Changes the app to driver mode. Null for users who have not chosen to drive.
+  final VoidCallback? onSwitchToDriver;
 
   /// Opens My bookings.
   final VoidCallback? onOpenBookings;
@@ -30,6 +33,7 @@ class AccountScreen extends StatelessWidget {
     required this.onSaveProfile,
     required this.onSignOut,
     this.onOpenDriver,
+    this.onSwitchToDriver,
     this.onOpenBookings,
     this.onRateTrips,
     this.onOpenRatings,
@@ -62,6 +66,18 @@ class AccountScreen extends StatelessWidget {
         padding: AppSpacing.screen,
         children: [
           _ProfileHeader(user: user),
+          if (onSwitchToDriver != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz_rounded),
+                title: const Text('Switch to driver mode'),
+                subtitle: const Text('Your trips, earnings and vehicles'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onSwitchToDriver,
+              ),
+            ),
+          ],
           if (onOpenBookings != null) ...[
             const SectionTitle('Trips'),
             Card(
