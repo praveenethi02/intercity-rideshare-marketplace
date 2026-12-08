@@ -14,6 +14,9 @@ class AppUser {
   final String? email;
   final String role; // PASSENGER | DRIVER | CARGO_CUSTOMER | ADMIN
 
+  /// Picked Driver at sign-up. The role stays PASSENGER until the driver form is sent.
+  final bool wantsToDrive;
+
   const AppUser({
     required this.id,
     this.firstName = '',
@@ -22,6 +25,7 @@ class AppUser {
     required this.phone,
     this.email,
     required this.role,
+    this.wantsToDrive = false,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
@@ -32,6 +36,7 @@ class AppUser {
         phone: (j['phone'] as String?) ?? '',
         email: j['email'] as String?,
         role: j['role'] as String,
+        wantsToDrive: (j['wantsToDrive'] as bool?) ?? false,
       );
 
   /// One or two letters for the avatar, such as "NP" for Nimal Perera.
@@ -59,6 +64,10 @@ class AppUser {
 
   bool get isDriver => role == 'DRIVER';
 
+  /// Sees the driver side of the app: drivers, and passengers who picked Driver at sign-up and
+  /// have not sent the driver form yet. Admins have no driver side.
+  bool get showsDriverSide => role != 'ADMIN' && (isDriver || wantsToDrive);
+
   AppUser copyWith({String? role}) => AppUser(
         id: id,
         firstName: firstName,
@@ -67,6 +76,7 @@ class AppUser {
         phone: phone,
         email: email,
         role: role ?? this.role,
+        wantsToDrive: wantsToDrive,
       );
 }
 
@@ -143,6 +153,7 @@ class AuthService {
     required String phone,
     String? email,
     required String password,
+    bool wantsToDrive = false,
   }) async {
     await _public.post('/auth/register', {
       'firstName': firstName,
@@ -150,6 +161,7 @@ class AuthService {
       'phone': phone,
       if (email != null) 'email': email,
       'password': password,
+      if (wantsToDrive) 'wantsToDrive': true,
     });
   }
 

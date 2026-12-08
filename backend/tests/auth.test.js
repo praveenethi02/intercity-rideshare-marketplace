@@ -52,6 +52,25 @@ describe('POST /auth/register', () => {
     expect(res.status).toBe(422);
   });
 
+  test('saves that the user wants to drive, but keeps them a passenger', async () => {
+    const res = await post('/auth/register', newUserData({ wantsToDrive: true }));
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.user).toMatchObject({ role: 'PASSENGER', wantsToDrive: true });
+  });
+
+  test('leaves wantsToDrive off when sign-up does not send it', async () => {
+    const res = await post('/auth/register', newUserData());
+
+    expect(res.body.data.user.wantsToDrive).toBe(false);
+  });
+
+  test('rejects a wantsToDrive that is not true or false', async () => {
+    const res = await post('/auth/register', newUserData({ wantsToDrive: 'yes' }));
+
+    expect(res.status).toBe(422);
+  });
+
   test('rejects the old fullName field', async () => {
     const { firstName, lastName, ...rest } = newUserData();
     const res = await post('/auth/register', { ...rest, fullName: `${firstName} ${lastName}` });

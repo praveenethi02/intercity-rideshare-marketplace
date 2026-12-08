@@ -24,6 +24,7 @@ Future<List<String>> _pump(
   WidgetTester tester,
   AppUser user, {
   bool driver = false,
+  bool driverSide = true,
   Widget Function(Widget child)? wrap,
 }) async {
   tester.view.physicalSize = const Size(800, 2400);
@@ -36,7 +37,8 @@ Future<List<String>> _pump(
       user: user,
       clock: () => DateTime(2026, 11, 17, 9),
       onFindRide: () => opened.add('search'),
-      onOpenDriver: () => opened.add('driver'),
+      onOpenDriver: driverSide ? () => opened.add('driver') : null,
+      onOpenBookings: () => opened.add('bookings'),
       onOpenMyTrips: driver ? () => opened.add('my trips') : null,
       onOpenAccount: () => opened.add('account'),
     ),
@@ -81,7 +83,17 @@ void main() {
     expect(opened, ['search']);
   });
 
-  testWidgets('a passenger is invited to become a driver', (tester) async {
+  testWidgets('a passenger sees no driver parts and gets My bookings instead', (tester) async {
+    final opened = await _pump(tester, _passenger, driverSide: false);
+    expect(find.text('Become a driver'), findsNothing);
+    expect(find.text('Earn from your empty seats'), findsNothing);
+    expect(find.text('My trips'), findsNothing);
+
+    await tester.tap(find.text('My bookings'));
+    expect(opened, ['bookings']);
+  });
+
+  testWidgets('someone who picked Driver at sign-up is invited to become a driver', (tester) async {
     final opened = await _pump(tester, _passenger);
     expect(find.text('Earn from your empty seats'), findsOneWidget);
     expect(find.text('My trips'), findsNothing);

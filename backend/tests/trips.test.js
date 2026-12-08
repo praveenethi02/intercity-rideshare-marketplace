@@ -806,7 +806,8 @@ describe('route-segment matching (SCRUM-72)', () => {
   test('only SCHEDULED trips that have not left are matched', async () => {
     const driver = await signedInDriver();
     const passenger = await signedInPassenger();
-    const today = colomboDate(inHours(1));
+    // Today in Sri Lanka now. Taking it an hour ahead skipped today when the tests ran after 23:00.
+    const today = colomboDate(inHours(0));
     const soon = (minutes) => `now() + interval '${minutes} minutes'`;
 
     await createTrip(driver.token, { departureAt: at('08:00') }); // DRAFT

@@ -14,7 +14,16 @@ class SignUpDetails {
   /// With the country code, like +94771234567.
   final String phone;
   final String? email;
-  const SignUpDetails({required this.firstName, required this.lastName, required this.phone, this.email});
+
+  /// Picked Driver in the first step.
+  final bool wantsToDrive;
+  const SignUpDetails({
+    required this.firstName,
+    required this.lastName,
+    required this.phone,
+    this.email,
+    this.wantsToDrive = false,
+  });
 }
 
 /// The password rules of the backend, each with the words shown in the checklist.
@@ -82,6 +91,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
         phone: d.phone,
         email: d.email,
         password: _password.text,
+        wantsToDrive: d.wantsToDrive,
       );
       if (!mounted) return;
       await Navigator.of(context).push(

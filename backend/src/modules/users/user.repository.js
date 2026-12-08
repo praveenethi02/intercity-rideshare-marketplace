@@ -13,12 +13,15 @@ async function findByPhone(phone, client = db) {
 /** The display name stored in full_name: "first last", or just the first name. */
 const joinName = (firstName, lastName) => [firstName, lastName].filter(Boolean).join(' ');
 
-async function create({ firstName, lastName = '', phone, email, passwordHash, role, status }, client = db) {
+async function create(
+  { firstName, lastName = '', phone, email, passwordHash, role, status, wantsToDrive = false },
+  client = db,
+) {
   const { rows } = await client.query(
-    `INSERT INTO users (first_name, last_name, full_name, phone, email, password_hash, role, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO users (first_name, last_name, full_name, phone, email, password_hash, role, status, wants_to_drive)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING *`,
-    [firstName, lastName, joinName(firstName, lastName), phone, email ?? null, passwordHash, role, status],
+    [firstName, lastName, joinName(firstName, lastName), phone, email ?? null, passwordHash, role, status, wantsToDrive],
   );
   return rows[0];
 }
@@ -26,16 +29,16 @@ async function create({ firstName, lastName = '', phone, email, passwordHash, ro
 /** Replaces the details of a registration that was never verified. */
 async function updatePendingRegistration(
   id,
-  { firstName, lastName, email, passwordHash, role },
+  { firstName, lastName, email, passwordHash, role, wantsToDrive = false },
   client = db,
 ) {
   const { rows } = await client.query(
     `UPDATE users
      SET first_name = $2, last_name = $3, full_name = $4, email = $5, password_hash = $6, role = $7,
-         updated_at = now()
+         wants_to_drive = $8, updated_at = now()
      WHERE id = $1 AND status = 'PENDING_VERIFICATION'
      RETURNING *`,
-    [id, firstName, lastName, joinName(firstName, lastName), email ?? null, passwordHash, role],
+    [id, firstName, lastName, joinName(firstName, lastName), email ?? null, passwordHash, role, wantsToDrive],
   );
   return rows[0] || null;
 }
@@ -149,6 +152,7 @@ function toPublicUser(user) {
     phone: user.phone,
     email: user.email,
     role: user.role,
+    wantsToDrive: user.wants_to_drive ?? false,
     status: user.status,
     avatarUrl: user.avatar_url,
     phoneVerifiedAt: user.phone_verified_at,

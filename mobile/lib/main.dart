@@ -14,6 +14,7 @@ import 'features/account/splash_screen.dart';
 import 'features/bookings/bookings.dart';
 import 'features/driver/driver.dart';
 import 'features/home/home_screen.dart';
+import 'features/notifications/notifications_screen.dart';
 import 'features/ratings/ratings.dart';
 import 'features/trips/trips.dart';
 import 'features/vehicle/vehicle.dart';
@@ -304,72 +305,102 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
-  late int _tab = widget.startOnDriverTab && widget.user.role != 'ADMIN' ? (widget.user.isDriver ? 3 : 2) : 0;
+/// The bottom tabs. Passengers get Notifications where the driver side has its tabs.
+enum _Tab { home, myTrips, search, driver, notifications, account }
 
-  @override
-  void didUpdateWidget(HomeShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Becoming a driver adds "My trips" after Home, so stay on the same tab.
-    if (widget.user.isDriver && !oldWidget.user.isDriver && _tab >= 1) _tab += 1;
+class _HomeShellState extends State<HomeShell> {
+  late _Tab _tab = widget.startOnDriverTab && widget.user.showsDriverSide ? _Tab.driver : _Tab.home;
+
+  /// The tabs this user sees, in order.
+  List<_Tab> get _tabs {
+    final user = widget.user;
+    if (!user.showsDriverSide) return const [_Tab.home, _Tab.search, _Tab.notifications, _Tab.account];
+    return [_Tab.home, if (user.isDriver) _Tab.myTrips, _Tab.search, _Tab.driver, _Tab.account];
   }
 
-  void _go(int tab) => setState(() => _tab = tab);
+  void _go(_Tab tab) => setState(() => _tab = tab);
 
-  @override
-  Widget build(BuildContext context) {
-    final isDriver = widget.user.isDriver;
-    final showDriverTab = widget.user.role != 'ADMIN';
-    // Tab order: Home, My trips (drivers only), Find a ride, Driver (not for admins), Account.
-    final myTripsTab = isDriver ? 1 : null;
-    final searchTab = isDriver ? 2 : 1;
-    final driverTab = showDriverTab ? searchTab + 1 : null;
-    final accountTab = (driverTab ?? searchTab) + 1;
-    final pages = <Widget>[
-      HomeScreen(
-        user: widget.user,
-        onFindRide: () => _go(searchTab),
-        onOpenDriver: () => _go(driverTab ?? searchTab),
-        onOpenMyTrips: myTripsTab == null ? null : () => _go(myTripsTab),
-        onOpenAccount: () => _go(accountTab),
-      ),
-      if (isDriver) const DriverTripsScreen(),
-      const SearchTripsScreen(),
-      if (showDriverTab) DriverHomeScreen(repository: widget.drivers, onBecameDriver: widget.onBecameDriver),
-      AccountScreen(
-        user: widget.user,
-        onSaveProfile: widget.onSaveProfile,
-        onSignOut: widget.onSignOut,
-        onOpenDriver: driverTab == null ? null : () => _go(driverTab),
-        onRateTrips: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => PendingRatingsScreen(api: widget.ratings)),
+  /// Passengers have no Driver tab, so Account opens the driver form as its own page.
+  void _openDriverPage() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => DriverHomeScreen(repository: widget.drivers, onBecameDriver: widget.onBecameDriver),
         ),
-        onOpenRatings: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ReceivedRatingsScreen(api: widget.ratings, userId: widget.user.id),
+      );
+
+  void _openBookings() => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => MyBookingsScreen(api: widget.bookings)),
+      );
+
+  Widget _page(_Tab tab) {
+    final user = widget.user;
+    final driverSide = user.showsDriverSide;
+    return switch (tab) {
+      _Tab.home => HomeScreen(
+          user: user,
+          onFindRide: () => _go(_Tab.search),
+          onOpenDriver: driverSide ? () => _go(_Tab.driver) : null,
+          onOpenBookings: _openBookings,
+          onOpenMyTrips: user.isDriver ? () => _go(_Tab.myTrips) : null,
+          onOpenAccount: () => _go(_Tab.account),
+        ),
+      _Tab.myTrips => const DriverTripsScreen(),
+      _Tab.search => const SearchTripsScreen(),
+      _Tab.driver => DriverHomeScreen(repository: widget.drivers, onBecameDriver: widget.onBecameDriver),
+      _Tab.notifications => const NotificationsScreen(),
+      _Tab.account => AccountScreen(
+          user: user,
+          onSaveProfile: widget.onSaveProfile,
+          onSignOut: widget.onSignOut,
+          onOpenDriver: user.role == 'ADMIN'
+              ? null
+              : driverSide
+                  ? () => _go(_Tab.driver)
+                  : _openDriverPage,
+          onRateTrips: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => PendingRatingsScreen(api: widget.ratings)),
           ),
+          onOpenRatings: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ReceivedRatingsScreen(api: widget.ratings, userId: user.id),
+            ),
+          ),
+          onOpenBookings: _openBookings,
         ),
-        onOpenBookings: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => MyBookingsScreen(api: widget.bookings)),
-        ),
-      ),
-    ];
-    return Scaffold(
-      body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _go,
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          if (isDriver) const NavigationDestination(icon: Icon(Icons.directions_car), label: 'My trips'),
-          const NavigationDestination(icon: Icon(Icons.search), label: 'Find a ride'),
-          if (showDriverTab) const NavigationDestination(icon: Icon(Icons.badge_outlined), label: 'Driver'),
-          const NavigationDestination(
+    };
+  }
+
+  static NavigationDestination _destination(_Tab tab) => switch (tab) {
+        _Tab.home => const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+        _Tab.myTrips => const NavigationDestination(icon: Icon(Icons.directions_car), label: 'My trips'),
+        _Tab.search => const NavigationDestination(icon: Icon(Icons.search), label: 'Find a ride'),
+        _Tab.driver => const NavigationDestination(icon: Icon(Icons.badge_outlined), label: 'Driver'),
+        _Tab.notifications => const NavigationDestination(
+            icon: Icon(Icons.notifications_none),
+            selectedIcon: Icon(Icons.notifications),
+            label: 'Notifications',
+          ),
+        _Tab.account => const NavigationDestination(
             icon: Icon(Icons.account_circle_outlined),
             selectedIcon: Icon(Icons.account_circle),
             label: 'Account',
           ),
-        ],
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = _tabs;
+    // A tab can go away, as when a passenger becomes a driver, so fall back to Home.
+    final index = tabs.contains(_tab) ? tabs.indexOf(_tab) : 0;
+    return Scaffold(
+      body: IndexedStack(index: index, children: [for (final tab in tabs) _page(tab)]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: (i) => _go(tabs[i]),
+        destinations: [for (final tab in tabs) _destination(tab)],
       ),
     );
   }
