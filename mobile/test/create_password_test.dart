@@ -78,6 +78,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  test('the user from the API says whether they want to drive', () {
+    final passenger = AppUser.fromJson({'id': 'u1', 'fullName': 'A B', 'phone': '', 'role': 'PASSENGER'});
+    final picked = AppUser.fromJson(
+      {'id': 'u1', 'fullName': 'A B', 'phone': '', 'role': 'PASSENGER', 'wantsToDrive': true},
+    );
+    expect(passenger.showsDriverSide, isFalse);
+    expect(picked.showsDriverSide, isTrue);
+    expect(passenger.copyWith(role: 'DRIVER').showsDriverSide, isTrue);
+    expect(picked.copyWith(role: 'ADMIN').showsDriverSide, isFalse);
+  });
+
+  testWidgets('sends wantsToDrive when Driver was picked', (tester) async {
+    final calls = <String, Map<String, dynamic>>{};
+    final client = MockClient((request) async {
+      calls[request.url.path.replaceFirst('/api/v1', '')] = jsonDecode(request.body) as Map<String, dynamic>;
+      return http.Response(jsonEncode({'success': true, 'message': 'OK', 'data': {}, 'meta': {}}), 201);
+    });
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: CreatePasswordScreen(
+        auth: AuthService('http://api.test/api/v1', httpClient: client),
+        details: const SignUpDetails(firstName: 'Nimal', lastName: 'Silva', phone: '+94771234567', wantsToDrive: true),
+        onSignedIn: (_) {},
+      ),
+    ));
+    await tester.enterText(field('Password'), 'Abcd1234');
+    await tester.enterText(field('Confirm password'), 'Abcd1234');
+    await tester.tap(find.text('Send OTP'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(calls['/auth/register']?['wantsToDrive'], isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('does not call the API when the passwords differ', (tester) async {
     final calls = await pump(tester, (_) => http.Response('{}', 500));
     await tester.enterText(field('Password'), 'Abcd1234');

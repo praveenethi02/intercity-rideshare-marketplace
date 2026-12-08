@@ -22,6 +22,7 @@ Route<void> signUpRoute({
         MaterialPageRoute<void>(
           builder: (_) => RegisterScreen(
             auth: auth,
+            wantsToDrive: role == StartRole.driver,
             onSignedIn: (signedIn) => onSignedUp(signedIn, role),
             onSignIn: onSignIn,
           ),

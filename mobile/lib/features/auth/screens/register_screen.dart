@@ -24,12 +24,21 @@ String? validateOptionalEmail(String? value) {
 class RegisterScreen extends StatefulWidget {
   final AuthService auth;
 
+  /// Picked Driver in the first step. Saved with the account so the app opens on the driver side.
+  final bool wantsToDrive;
+
   /// Called once the code is confirmed and the new user is signed in.
   final void Function(AuthService auth) onSignedIn;
 
   /// Opens sign in. Without it the link goes back to the screen before.
   final VoidCallback? onSignIn;
-  const RegisterScreen({super.key, required this.auth, required this.onSignedIn, this.onSignIn});
+  const RegisterScreen({
+    super.key,
+    required this.auth,
+    required this.onSignedIn,
+    this.onSignIn,
+    this.wantsToDrive = false,
+  });
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -59,6 +68,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       phone: fullPhoneNumber(_phone.text),
       // The backend rejects an empty email, so leave it out.
       email: email.isEmpty ? null : email,
+      wantsToDrive: widget.wantsToDrive,
     );
     Navigator.of(context).push(
       MaterialPageRoute(
