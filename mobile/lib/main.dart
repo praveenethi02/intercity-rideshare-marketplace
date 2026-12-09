@@ -329,7 +329,7 @@ class HomeShell extends StatefulWidget {
 }
 
 /// The bottom tabs. Passenger mode has the first four, driver mode the last four.
-enum _Tab { home, search, notifications, account, driverHome, createTrip, earnings, driverAccount }
+enum _Tab { home, activities, notifications, account, driverHome, createTrip, earnings, driverAccount }
 
 class _HomeShellState extends State<HomeShell> {
   late _Tab _tab = widget.driverMode ? _Tab.driverHome : _Tab.home;
@@ -337,7 +337,7 @@ class _HomeShellState extends State<HomeShell> {
   /// The tabs this user sees, in order.
   List<_Tab> get _tabs => widget.driverMode
       ? const [_Tab.driverHome, _Tab.createTrip, _Tab.earnings, _Tab.driverAccount]
-      : const [_Tab.home, _Tab.search, _Tab.notifications, _Tab.account];
+      : const [_Tab.home, _Tab.activities, _Tab.notifications, _Tab.account];
 
   void _go(_Tab tab) => setState(() => _tab = tab);
 
@@ -348,8 +348,8 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
 
-  void _openBookings() => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => MyBookingsScreen(api: widget.bookings)),
+  void _openSearch() => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SearchTripsScreen()),
       );
 
   void _openRatings() => Navigator.of(context).push(
@@ -364,13 +364,13 @@ class _HomeShellState extends State<HomeShell> {
     return switch (tab) {
       _Tab.home => HomeScreen(
           user: user,
-          onFindRide: () => _go(_Tab.search),
+          onFindRide: _openSearch,
           onOpenDriver: driverSide ? widget.onSwitchMode : null,
-          onOpenBookings: _openBookings,
+          onOpenBookings: () => _go(_Tab.activities),
           onOpenMyTrips: user.isDriver ? widget.onSwitchMode : null,
           onOpenAccount: () => _go(_Tab.account),
         ),
-      _Tab.search => const SearchTripsScreen(),
+      _Tab.activities => ActivitiesScreen(api: widget.bookings),
       _Tab.notifications => const NotificationsScreen(),
       _Tab.account => AccountScreen(
           user: user,
@@ -382,7 +382,7 @@ class _HomeShellState extends State<HomeShell> {
             MaterialPageRoute<void>(builder: (_) => PendingRatingsScreen(api: widget.ratings)),
           ),
           onOpenRatings: _openRatings,
-          onOpenBookings: _openBookings,
+          onOpenBookings: () => _go(_Tab.activities),
         ),
       _Tab.driverHome => DriverDashboardScreen(
           user: user,
@@ -412,7 +412,11 @@ class _HomeShellState extends State<HomeShell> {
             selectedIcon: Icon(Icons.home),
             label: 'Home',
           ),
-        _Tab.search => const NavigationDestination(icon: Icon(Icons.search), label: 'Find a ride'),
+        _Tab.activities => const NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Activities',
+          ),
         _Tab.notifications => const NavigationDestination(
             icon: Icon(Icons.notifications_none),
             selectedIcon: Icon(Icons.notifications),

@@ -273,7 +273,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Find a ride'), findsWidgets);
+      expect(find.text('Activities'), findsWidgets);
       expect(find.text('Mobile number'), findsNothing);
       expect(store.refreshToken, 'r2');
     });
@@ -285,7 +285,7 @@ void main() {
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(bar.destinations.map((d) => (d as NavigationDestination).label), [
         'Home',
-        'Find a ride',
+        'Activities',
         'Notifications',
         'Account',
       ]);
@@ -334,7 +334,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Switch'));
       await tester.pumpAndSettle();
-      expect(tabs(), ['Home', 'Find a ride', 'Notifications', 'Account']);
+      expect(tabs(), ['Home', 'Activities', 'Notifications', 'Account']);
       expect(store.mode, AppMode.passenger);
 
       await tester.tap(find.text('Account'));
@@ -357,7 +357,7 @@ void main() {
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(bar.destinations.map((d) => (d as NavigationDestination).label), [
         'Home',
-        'Find a ride',
+        'Activities',
         'Notifications',
         'Account',
       ]);
@@ -385,7 +385,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Find a ride'), findsWidgets);
+      expect(find.text('Activities'), findsWidgets);
     });
 
     testWidgets('the user can leave the retry screen and use another account', (tester) async {
