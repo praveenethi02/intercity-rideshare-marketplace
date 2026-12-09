@@ -44,14 +44,21 @@ abstract final class AppTheme {
   /// Inter, bundled in assets/fonts (weights 400, 500, 600 and 700).
   static const fontFamily = 'Inter';
 
+  /// How much the Material type scale is shrunk across the app.
+  static const textScale = 0.93;
+
   static ThemeData get light {
     final base = ThemeData(colorScheme: colorScheme, useMaterial3: true, fontFamily: fontFamily);
     // ThemeData.textTheme has no font sizes until Theme applies them, so merge the Material 3
     // size scale in first. Otherwise styles built from it here (app bar title, navigation labels)
     // fall back to 14 px.
-    final text = Typography.englishLike2021
-        .merge(base.textTheme)
-        .apply(fontFamily: fontFamily, bodyColor: AppColors.neutral900, displayColor: AppColors.brand900);
+    final text = Typography.englishLike2021.merge(base.textTheme).apply(
+          fontFamily: fontFamily,
+          bodyColor: AppColors.neutral900,
+          displayColor: AppColors.brand900,
+          // A touch smaller than the Material scale, so screens feel less crowded on phones.
+          fontSizeFactor: textScale,
+        );
     final textTheme = text.copyWith(
       headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
       titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
