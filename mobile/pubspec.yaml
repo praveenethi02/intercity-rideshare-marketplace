@@ -26,6 +26,7 @@ flutter:
     - assets/branding/logo.png
     - assets/icon/app_icon.png
     - assets/images/role_illustration.png
+    - assets/images/home/
 
   # Inter (SIL Open Font License, see assets/fonts/OFL.txt). Bundled so the app works offline.
   fonts:

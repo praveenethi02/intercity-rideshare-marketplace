@@ -4,18 +4,25 @@ import '../../../core/formatters.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../bookings/bookings.dart';
 
-/// "Ride with RideShare": the words rise in one after another, then the name shines once.
-/// It plays a single time, so the page settles and screen readers get plain text.
-class RideWithHero extends StatefulWidget {
-  const RideWithHero({super.key});
+typedef _Slide = ({String asset, String label});
+
+const homeSlides = <_Slide>[
+  (asset: 'assets/images/home/slide_traveller.png', label: 'A traveller with a bag books a ride on his phone'),
+  (asset: 'assets/images/home/slide_car_sharing.png', label: 'Car sharing: a driver hands over the keys in the city'),
+  (asset: 'assets/images/home/slide_arriving.png', label: 'A passenger waits as the app shows the car arriving soon'),
+];
+
+/// Pictures across the top of Home that the passenger swipes sideways, with dots under them.
+class HomePictureCarousel extends StatefulWidget {
+  const HomePictureCarousel({super.key});
 
   @override
-  State<RideWithHero> createState() => _RideWithHeroState();
+  State<HomePictureCarousel> createState() => _HomePictureCarouselState();
 }
 
-class _RideWithHeroState extends State<RideWithHero> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..forward();
+class _HomePictureCarouselState extends State<HomePictureCarousel> {
+  final _controller = PageController(viewportFraction: 0.9);
+  int _page = 0;
 
   @override
   void dispose() {
@@ -23,71 +30,54 @@ class _RideWithHeroState extends State<RideWithHero> with SingleTickerProviderSt
     super.dispose();
   }
 
-  Animation<double> _interval(double begin, double end) =>
-      CurvedAnimation(parent: _controller, curve: Interval(begin, end, curve: Curves.easeOutCubic));
-
-  Widget _word(String text, Animation<double> t, TextStyle? style) => AnimatedBuilder(
-        animation: t,
-        builder: (context, child) => Opacity(
-          opacity: t.value,
-          child: Transform.translate(offset: Offset(0, 18 * (1 - t.value)), child: child),
-        ),
-        child: Text(text, style: style),
-      );
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final big = theme.textTheme.displaySmall?.copyWith(
-      fontWeight: FontWeight.w900,
-      height: 1.05,
-      letterSpacing: -1,
-      color: colors.onPrimaryContainer,
-    );
-    final shine = _interval(0.55, 1);
-    return Semantics(
-      header: true,
-      label: 'Ride with RideShare. Safe, shared trips between cities.',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Wrap(spacing: 10, children: [
-            _word('Ride', _interval(0, 0.35), big),
-            _word('with', _interval(0.15, 0.5), big),
-          ]),
-          AnimatedBuilder(
-            animation: shine,
-            builder: (context, child) => ShaderMask(
-              blendMode: BlendMode.srcIn,
-              shaderCallback: (rect) => LinearGradient(
-                colors: [colors.primary, const Color(0xFF6FA0FF), colors.primary],
-                stops: const [0, 0.5, 1],
-                begin: Alignment(-3 + 4 * shine.value, 0),
-                end: Alignment(-1 + 4 * shine.value, 0),
-              ).createShader(rect),
-              child: Opacity(
-                opacity: _interval(0.3, 0.65).value,
-                child: Transform.translate(offset: Offset(0, 18 * (1 - _interval(0.3, 0.65).value)), child: child),
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(children: [
+        LayoutBuilder(
+          builder: (context, c) => SizedBox(
+            // The pictures are about 3:2, so keep that shape on every phone width.
+            height: (c.maxWidth * 0.9 - 12) / 1.5,
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: homeSlides.length,
+              onPageChanged: (i) => setState(() => _page = i),
+              itemBuilder: (context, i) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Semantics(
+                  image: true,
+                  label: '${homeSlides[i].label}. Picture ${i + 1} of ${homeSlides.length}',
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: colors.surface),
+                      child: Image.asset(homeSlides[i].asset, fit: BoxFit.cover, excludeFromSemantics: true),
+                    ),
+                  ),
+                ),
               ),
             ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text('RideShare', style: big),
-            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          FadeTransition(
-            opacity: _interval(0.6, 1),
-            child: Text(
-              'Safe, shared trips between cities. Book a seat in seconds.',
-              style: theme.textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ),
-        ]),
-      ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        ExcludeSemantics(
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 0; i < homeSlides.length; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: i == _page ? 18 : 6,
+                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: i == _page ? colors.primary : colors.outlineVariant,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ]),
+        ),
+      ]),
     );
   }
 }
