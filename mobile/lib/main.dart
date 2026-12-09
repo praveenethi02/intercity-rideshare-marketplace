@@ -341,12 +341,14 @@ class _HomeShellState extends State<HomeShell> {
 
   void _go(_Tab tab) => setState(() => _tab = tab);
 
-  /// Passengers have no Driver tab, so Account opens the driver form as its own page.
-  void _openDriverPage() => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => DriverHomeScreen(repository: widget.drivers, onBecameDriver: widget.onBecameDriver),
-        ),
-      );
+  /// A passenger who does not drive yet fills in the driver form. Once it is sent, the app opens
+  /// in driver mode.
+  Future<void> _becomeDriver() async {
+    final registered = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => BecomeDriverScreen(repository: widget.drivers)),
+    );
+    if (registered == true) widget.onBecameDriver();
+  }
 
   void _openSearch() => Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const SearchTripsScreen()),
@@ -377,8 +379,11 @@ class _HomeShellState extends State<HomeShell> {
           user: user,
           onSaveProfile: widget.onSaveProfile,
           onSignOut: widget.onSignOut,
-          onSwitchToDriver: driverSide ? widget.onSwitchMode : null,
-          onOpenDriver: user.role == 'ADMIN' || driverSide ? null : _openDriverPage,
+          onSwitchToDriver: user.role == 'ADMIN'
+              ? null
+              : driverSide
+                  ? widget.onSwitchMode
+                  : _becomeDriver,
           onRateTrips: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => PendingRatingsScreen(api: widget.ratings)),
           ),

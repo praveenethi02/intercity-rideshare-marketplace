@@ -304,10 +304,10 @@ void main() {
 
       await tester.tap(find.text('Account'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Become a driver'));
+      await tester.tap(find.text('Switch'));
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(AppBar, 'Driver'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Become a driver'), findsOneWidget);
     });
 
     testWidgets('a driver opens in driver mode and can switch to passenger mode and back', (tester) async {
@@ -339,7 +339,7 @@ void main() {
 
       await tester.tap(find.text('Account'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Switch to driver mode'));
+      await tester.tap(find.text('Switch'));
       await tester.pumpAndSettle();
       expect(tabs(), ['Home', 'Create trip', 'Earnings', 'Account']);
       expect(store.mode, AppMode.driver);

@@ -4,6 +4,7 @@ import '../../core/auth_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../account/account_screen.dart' show ModeSwitchCard;
 import '../account/edit_profile_screen.dart';
 import '../driver/driver.dart';
 import '../trips/trips.dart';
@@ -102,7 +103,11 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                 const SizedBox(height: AppSpacing.lg),
                 _ProfileCard(user: widget.user, driver: driver),
                 const SizedBox(height: AppSpacing.md),
-                _ModeCard(onSwitch: widget.onSwitchToPassenger),
+                ModeSwitchCard(
+                  title: 'You are in driver mode',
+                  message: 'Need a seat yourself? Book as a passenger.',
+                  onSwitch: widget.onSwitchToPassenger,
+                ),
                 const SizedBox(height: AppSpacing.xl),
                 const DriverSectionHeader('Driving'),
                 const SizedBox(height: AppSpacing.sm),
@@ -204,43 +209,6 @@ class _ProfileCard extends StatelessWidget {
           ]),
         ),
       ]),
-    );
-  }
-}
-
-class _ModeCard extends StatelessWidget {
-  final VoidCallback onSwitch;
-  const _ModeCard({required this.onSwitch});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      color: colors.secondaryContainer,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Row(children: [
-          Icon(Icons.swap_horiz_rounded, color: colors.primary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                'You are in driver mode',
-                style:
-                    theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: colors.onPrimaryContainer),
-              ),
-              Text(
-                'Switch to book seats on other trips.',
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-              ),
-            ]),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          FilledButton(onPressed: onSwitch, child: const Text('Switch')),
-        ]),
-      ),
     );
   }
 }
