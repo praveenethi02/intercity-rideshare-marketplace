@@ -135,7 +135,7 @@ void main() {
     expect(searched?.queryParameters, containsPair('toLat', '${galle.lat}'));
   });
 
-  group('Ride with RideShare and the next ride', () {
+  group('Home pictures and the next ride', () {
     BookingApi bookingsWith(List<Map<String, dynamic>> bookings) => BookingApi(ApiClient(
           baseUrl: 'http://test/api/v1',
           tokenProvider: () async => 't',
@@ -169,11 +169,15 @@ void main() {
           },
         };
 
-    testWidgets('the title animates in once and the page settles', (tester) async {
+    testWidgets('shows the pictures and swipes to the next one', (tester) async {
       await _pump(tester, _passenger);
       await tester.pumpAndSettle();
-      expect(find.byType(RideWithHero), findsOneWidget);
-      expect(find.text('RideShare'), findsOneWidget);
+      expect(find.byType(HomePictureCarousel), findsOneWidget);
+      expect(find.image(AssetImage(homeSlides.first.asset)), findsOneWidget);
+
+      await tester.drag(find.byType(PageView), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.image(AssetImage(homeSlides[1].asset)), findsOneWidget);
     });
 
     testWidgets('shows the next booked ride', (tester) async {
