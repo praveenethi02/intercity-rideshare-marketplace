@@ -7,7 +7,9 @@ import 'package:http/testing.dart';
 import 'package:rideshare_mobile/core/api_client.dart';
 import 'package:rideshare_mobile/core/app_services.dart';
 import 'package:rideshare_mobile/core/auth_service.dart';
+import 'package:rideshare_mobile/features/bookings/bookings.dart';
 import 'package:rideshare_mobile/features/home/home_screen.dart';
+import 'package:rideshare_mobile/features/home/widgets/home_extras.dart';
 import 'package:rideshare_mobile/features/trips/data/towns.dart';
 import 'package:rideshare_mobile/features/trips/trips.dart';
 
@@ -26,6 +28,7 @@ Future<List<String>> _pump(
   bool driver = false,
   bool driverSide = true,
   Widget Function(Widget child)? wrap,
+  BookingApi? bookings,
 }) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
@@ -41,6 +44,7 @@ Future<List<String>> _pump(
       onOpenBookings: () => opened.add('bookings'),
       onOpenMyTrips: driver ? () => opened.add('my trips') : null,
       onOpenAccount: () => opened.add('account'),
+      bookings: bookings,
     ),
   ));
   return opened;
@@ -129,5 +133,72 @@ void main() {
     expect(searched?.path, '/api/v1/trips/search');
     expect(searched?.queryParameters, containsPair('date', '2026-11-18'));
     expect(searched?.queryParameters, containsPair('toLat', '${galle.lat}'));
+  });
+
+  group('Ride with RideShare and the next ride', () {
+    BookingApi bookingsWith(List<Map<String, dynamic>> bookings) => BookingApi(ApiClient(
+          baseUrl: 'http://test/api/v1',
+          tokenProvider: () async => 't',
+          httpClient: MockClient((_) async => http.Response(
+                jsonEncode({
+                  'success': true,
+                  'message': 'OK',
+                  'data': {'bookings': bookings},
+                  'meta': {'page': 1, 'totalPages': 1},
+                }),
+                200,
+              )),
+        ));
+
+    Map<String, dynamic> booking(String departure) => {
+          'id': 'b1',
+          'reference': 'BK-7Q2K9M',
+          'status': 'CONFIRMED',
+          'tripId': 't1',
+          'seats': 2,
+          'pricePerSeatCents': 220000,
+          'totalCents': 440000,
+          'pickup': {'stopOrder': 0, 'name': 'Colombo Fort', 'plannedAt': departure},
+          'drop': {'stopOrder': 1, 'name': 'Kandy', 'plannedAt': null},
+          'trip': {
+            'id': 't1',
+            'status': 'SCHEDULED',
+            'originName': 'Colombo Fort',
+            'destinationName': 'Kandy',
+            'departureAt': departure,
+          },
+        };
+
+    testWidgets('the title animates in once and the page settles', (tester) async {
+      await _pump(tester, _passenger);
+      await tester.pumpAndSettle();
+      expect(find.byType(RideWithHero), findsOneWidget);
+      expect(find.text('RideShare'), findsOneWidget);
+    });
+
+    testWidgets('shows the next booked ride', (tester) async {
+      final opened = await _pump(
+        tester,
+        _passenger,
+        bookings: bookingsWith([booking(DateTime(2026, 11, 18, 7, 30).toUtc().toIso8601String())]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your next ride'), findsOneWidget);
+      expect(find.text('Wed, 18 Nov · in 22 h'), findsOneWidget);
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(find.text('7:30 AM'), findsOneWidget);
+      expect(find.text('LKR 4,400'), findsOneWidget);
+
+      await tester.tap(find.text('All trips'));
+      expect(opened, ['bookings']);
+    });
+
+    testWidgets('with nothing booked it offers to find a ride', (tester) async {
+      final opened = await _pump(tester, _passenger, bookings: bookingsWith([]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No rides booked yet'));
+      expect(opened, ['search']);
+    });
   });
 }

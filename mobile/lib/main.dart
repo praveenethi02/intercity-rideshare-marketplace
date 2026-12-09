@@ -369,6 +369,7 @@ class _HomeShellState extends State<HomeShell> {
           onOpenBookings: () => _go(_Tab.activities),
           onOpenMyTrips: user.isDriver ? widget.onSwitchMode : null,
           onOpenAccount: () => _go(_Tab.account),
+          bookings: widget.bookings,
         ),
       _Tab.activities => ActivitiesScreen(api: widget.bookings),
       _Tab.notifications => const NotificationsScreen(),
