@@ -172,7 +172,7 @@ void main() {
             },
           });
       await _expectSkeletonThenContent(tester, server, DriverEarningsScreen(repository: _drivers(server)),
-          skeleton: SkeletonDetail, content: find.text('Seat earnings'));
+          skeleton: SkeletonDetail, content: find.text('Seat earnings by month'));
     });
 
     testWidgets('DriverTripHistoryScreen', (tester) async {
