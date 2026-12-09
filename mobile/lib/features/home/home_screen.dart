@@ -114,7 +114,7 @@ class HomeScreen extends StatelessWidget {
               ]),
             ),
           ),
-          const RideWithHero(),
+          const HomePictureCarousel(),
           if (bookings case final api?)
             NextRideSection(
               api: api,
