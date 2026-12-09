@@ -339,7 +339,13 @@ class _HomeShellState extends State<HomeShell> {
       ? const [_Tab.driverHome, _Tab.createTrip, _Tab.earnings, _Tab.driverAccount]
       : const [_Tab.home, _Tab.activities, _Tab.notifications, _Tab.account];
 
-  void _go(_Tab tab) => setState(() => _tab = tab);
+  /// Counts returns to the driver Home tab, so it loads again and shows vehicles added meanwhile.
+  int _homeVisits = 0;
+
+  void _go(_Tab tab) => setState(() {
+        if (tab == _Tab.driverHome && _tab != _Tab.driverHome) _homeVisits++;
+        _tab = tab;
+      });
 
   /// A passenger who does not drive yet fills in the driver form. Once it is sent, the app opens
   /// in driver mode.
@@ -394,7 +400,7 @@ class _HomeShellState extends State<HomeShell> {
           user: user,
           repository: widget.drivers,
           onOpenEarnings: () => _go(_Tab.earnings),
-          onCreateTrip: () => _go(_Tab.createTrip),
+          refreshKey: _homeVisits,
           onOpenAccount: () => _go(_Tab.driverAccount),
           onBecameDriver: widget.onBecameDriver,
         ),

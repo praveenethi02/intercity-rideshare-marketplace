@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/app_services.dart';
 import '../../core/auth_service.dart';
 import '../../core/formatters.dart';
@@ -12,14 +13,19 @@ import '../driver/driver.dart';
 import '../home/home_screen.dart' show greetingFor;
 import '../notifications/notifications_screen.dart';
 import '../trips/trips.dart';
+import '../vehicle/vehicle.dart' show noUsableVehicleMessage;
 import 'widgets/driver_mode_widgets.dart';
+import 'widgets/driver_tips_carousel.dart';
 
 /// What the driver home shows. [driver] is null until the user registers as a driver.
 class _Dashboard {
   final DriverProfile? driver;
   final DriverEarnings? lastWeek;
   final List<Trip> upcoming;
-  const _Dashboard({this.driver, this.lastWeek, this.upcoming = const []});
+
+  /// True when the driver has not added any vehicle yet.
+  final bool noVehicle;
+  const _Dashboard({this.driver, this.lastWeek, this.upcoming = const [], this.noVehicle = false});
 }
 
 /// The first driver tab: a greeting, the last 7 days' earnings, the next trip and the ones after it.
@@ -31,14 +37,14 @@ class DriverDashboardScreen extends StatefulWidget {
   /// Opens the Earnings tab.
   final VoidCallback onOpenEarnings;
 
-  /// Opens the Create trip tab.
-  final VoidCallback onCreateTrip;
-
   /// Opens the Account tab when the avatar is tapped.
   final VoidCallback onOpenAccount;
 
   /// Lets the app switch this user to the driver view after they register.
   final VoidCallback? onBecameDriver;
+
+  /// The app changes this each time the Home tab is opened again, so the page loads afresh.
+  final int refreshKey;
 
   /// Lets tests fix the time.
   final DateTime Function() clock;
@@ -48,9 +54,9 @@ class DriverDashboardScreen extends StatefulWidget {
     required this.user,
     required this.repository,
     required this.onOpenEarnings,
-    required this.onCreateTrip,
     required this.onOpenAccount,
     this.onBecameDriver,
+    this.refreshKey = 0,
     this.clock = DateTime.now,
   });
 
@@ -58,22 +64,39 @@ class DriverDashboardScreen extends StatefulWidget {
   State<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
 }
 
+/// The message for a driver with no vehicle at all. Any other vehicle message means one was added.
+final _noVehicles = noUsableVehicleMessage(const []);
+
 class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   late Future<_Dashboard> _future = _load();
 
+  @override
+  void didUpdateWidget(DriverDashboardScreen old) {
+    super.didUpdateWidget(old);
+    if (old.refreshKey != widget.refreshKey) _reload();
+  }
+
   Future<_Dashboard> _load() async {
     // Read before the first await, while the context is sure to be mounted.
-    final trips = AppServices.of(context).trips;
+    final services = AppServices.of(context);
+    final trips = services.trips;
     final driver = await widget.repository.myProfile();
     if (driver == null) return const _Dashboard();
     final today = widget.clock();
     final results = await Future.wait([
       widget.repository.earnings(from: isoDate(today.subtract(const Duration(days: 6))), to: isoDate(today)),
       trips.myTrips(),
+      // Loads the vehicles again, so one added or approved since shows up here and in Create trip.
+      services.checkDriverVehicle?.call() ?? Future.value(services.driverVehicleId == null ? _noVehicles : null),
     ]);
     final upcoming = (results[1] as List<Trip>).where((t) => t.isUpcoming || t.isActive).toList()
       ..sort((a, b) => a.departureTime.compareTo(b.departureTime));
-    return _Dashboard(driver: driver, lastWeek: results[0] as DriverEarnings, upcoming: upcoming);
+    return _Dashboard(
+      driver: driver,
+      lastWeek: results[0] as DriverEarnings,
+      upcoming: upcoming,
+      noVehicle: results[2] == _noVehicles,
+    );
   }
 
   Future<void> _reload() async {
@@ -99,6 +122,27 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   void _openTrip(Trip trip) =>
       _push(trip.isActive ? ActiveTripScreen(tripId: trip.id) : DriverTripDetailScreen(tripId: trip.id));
 
+  Future<void> _openVehicles() async {
+    await Navigator.of(context).pushNamed('/vehicles');
+    if (mounted) _reload();
+  }
+
+  Future<void> _startTrip(Trip trip) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Start this trip?',
+      message: '${_route(trip)}. Passengers see that you are on the way.',
+      confirmLabel: 'Start trip',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await AppServices.of(context).trips.start(trip.id);
+      if (mounted) await _push(ActiveTripScreen(tripId: trip.id));
+    } on ApiException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -119,7 +163,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     final driver = data.driver;
     final week = data.lastWeek;
     final next = data.upcoming.isEmpty ? null : data.upcoming.first;
-    final later = data.upcoming.skip(1).take(2).toList();
+    final later = data.upcoming.skip(1).take(3).toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.xl),
       children: [
@@ -139,15 +183,26 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
               onTap: () => _push(DriverVerificationScreen(repository: widget.repository)),
             ),
             const SizedBox(height: AppSpacing.md),
+          ] else if (data.noVehicle) ...[
+            _SetupCard(message: 'Add a vehicle and get it approved to start offering trips.', onTap: _openVehicles),
+            const SizedBox(height: AppSpacing.md),
           ],
           if (week != null) _EarningsCard(earnings: week, onTap: widget.onOpenEarnings),
           const SizedBox(height: AppSpacing.md),
+          const DriverTipsCarousel(),
+          const SizedBox(height: AppSpacing.md),
           if (next == null)
-            _NoTrips(onCreateTrip: widget.onCreateTrip)
+            const _NoTrips()
           else
-            _NextTripCard(trip: next, onOpen: () => _openTrip(next)),
+            _NextTripCard(
+              trip: next,
+              now: widget.clock(),
+              onPassengers: () => _push(DriverTripDetailScreen(tripId: next.id)),
+              onStart: () => next.isActive ? _openTrip(next) : _startTrip(next),
+              onOpen: () => _openTrip(next),
+            ),
           if (later.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.lg),
             DriverSectionHeader('Upcoming', action: 'See all', onAction: () => _push(const DriverTripsScreen())),
             for (final trip in later) ...[
               _UpcomingRow(trip: trip, onTap: () => _openTrip(trip)),
@@ -170,8 +225,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           ? 'Upload $missing more ${missing == 1 ? 'document' : 'documents'} to finish your application.'
           : 'An admin is checking your documents.';
     }
-    final hasVehicle = AppServices.of(context).driverVehicleId != null;
-    return hasVehicle ? null : 'Add a vehicle and get it approved to start offering trips.';
+    return null;
   }
 }
 
@@ -337,60 +391,132 @@ int _seatsBooked(Trip trip) => trip.legs.isEmpty ? 0 : trip.legs.map((l) => l.se
 String _route(Trip trip) => '${trip.originName ?? trip.stops.first.name} → '
     '${trip.destinationName ?? trip.stops.last.name}';
 
+/// "Today 13:00", "Tomorrow 07:30" or "Fri, 12 Dec 07:30".
+String _when(DateTime at, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(at.year, at.month, at.day);
+  final days = day.difference(today).inDays;
+  final label = switch (days) {
+    0 => 'Today',
+    1 => 'Tomorrow',
+    _ => formatDate(at).replaceFirst(RegExp(r' \d{4}$'), ''),
+  };
+  return '$label ${formatTime(at)}';
+}
+
+/// "in 4 h", "in 25 min" or "in 3 d".
+String _startsIn(DateTime at, DateTime now) {
+  final d = at.difference(now);
+  if (d.isNegative || d.inMinutes < 1) return 'now';
+  if (d.inMinutes < 60) return 'in ${d.inMinutes} min';
+  if (d.inHours < 48) return 'in ${d.inHours} h';
+  return 'in ${d.inDays} d';
+}
+
 class _NextTripCard extends StatelessWidget {
   final Trip trip;
+  final DateTime now;
+  final VoidCallback onPassengers;
+  final VoidCallback onStart;
   final VoidCallback onOpen;
-  const _NextTripCard({required this.trip, required this.onOpen});
+  const _NextTripCard({
+    required this.trip,
+    required this.now,
+    required this.onPassengers,
+    required this.onStart,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final booked = _seatsBooked(trip);
+    final draft = trip.status == TripStatus.draft;
     final label = trip.isActive
         ? 'On the road now'
-        : trip.status == TripStatus.draft
-            ? 'Draft · ${formatDateTime(trip.departureTime)}'
-            : 'Next trip · ${formatDateTime(trip.departureTime)}';
+        : '${draft ? 'Draft' : 'Next trip'} · ${_when(trip.departureTime, now)} · '
+            '${_startsIn(trip.departureTime, now)}';
+    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
     return DriverCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text(label,
-                style: theme.textTheme.labelLarge?.copyWith(color: colors.primary, fontWeight: FontWeight.w700)),
+            child: Text(
+              label,
+              style: theme.textTheme.labelLarge?.copyWith(color: colors.primary, fontWeight: FontWeight.w700),
+            ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(999)),
             child: Text(
               trip.pricingMode == PricingMode.auction ? 'Auction' : 'Fixed',
-              style: theme.textTheme.labelMedium?.copyWith(color: colors.onSecondaryContainer),
+              style:
+                  theme.textTheme.labelMedium?.copyWith(color: colors.onPrimaryContainer, fontWeight: FontWeight.w700),
             ),
           ),
         ]),
         const SizedBox(height: AppSpacing.sm),
-        Text(_route(trip),
-            style:
-                theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: colors.onPrimaryContainer)),
-        const SizedBox(height: AppSpacing.sm),
-        Row(children: [
-          _SeatDots(booked: booked, offered: trip.seatsOffered),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              '$booked of ${trip.seatsOffered} booked · ${formatLkr(trip.basePriceCents)} a seat',
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ),
-        ]),
+        Text(
+          _route(trip),
+          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: colors.onPrimaryContainer),
+        ),
         const SizedBox(height: AppSpacing.md),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: onOpen,
-            child: Text(trip.isActive ? 'Continue trip' : 'Open trip'),
+        Semantics(
+          label: '$booked of ${trip.seatsOffered} seats booked',
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _SeatDots(booked: booked, offered: trip.seatsOffered),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: '$booked of ${trip.seatsOffered}',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: colors.onSurface),
+                  ),
+                  TextSpan(text: ' booked · ${formatLkr(trip.basePriceCents * booked)}'),
+                ]),
+                style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        if (draft)
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onOpen,
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44), shape: buttonShape),
+              child: const Text('Open draft'),
+            ),
+          )
+        else
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onPassengers,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  shape: buttonShape,
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
+                child: const Text('Passengers'),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: FilledButton(
+                onPressed: onStart,
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44), shape: buttonShape),
+                child: Text(trip.isActive ? 'Continue trip' : 'Start trip'),
+              ),
+            ),
+          ]),
       ]),
     );
   }
@@ -408,13 +534,13 @@ class _SeatDots extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 0; i < offered; i++)
           Container(
-            width: 20,
-            height: 20,
+            width: 24,
+            height: 24,
             margin: const EdgeInsets.only(right: 4),
             decoration: BoxDecoration(
               color: i < booked ? colors.primary : null,
               border: i < booked ? null : Border.all(color: colors.outline, width: 2),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(7),
             ),
           ),
       ]),
@@ -423,22 +549,30 @@ class _SeatDots extends StatelessWidget {
 }
 
 class _NoTrips extends StatelessWidget {
-  final VoidCallback onCreateTrip;
-  const _NoTrips({required this.onCreateTrip});
+  const _NoTrips();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return DriverCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('No trips coming up', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Driving between cities soon? Offer your empty seats.',
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 22,
+          backgroundColor: colors.secondaryContainer,
+          child: Icon(Icons.event_available_outlined, color: colors.primary),
         ),
-        const SizedBox(height: AppSpacing.md),
-        FilledButton.icon(onPressed: onCreateTrip, icon: const Icon(Icons.add), label: const Text('Create trip')),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('No trips coming up', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(
+              'Driving between cities soon? Offer your empty seats from the Create trip tab.',
+              style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ]),
+        ),
       ]),
     );
   }
@@ -474,7 +608,9 @@ class _UpcomingRow extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_route(trip), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
             Text(
-              '${formatTime(d)} · ${_seatsBooked(trip)} of ${trip.seatsOffered} booked',
+              trip.pricingMode == PricingMode.auction
+                  ? '${formatTime(d)} · Auction · ${_seatsBooked(trip)} of ${trip.seatsOffered} booked'
+                  : '${formatTime(d)} · ${_seatsBooked(trip)} of ${trip.seatsOffered} booked',
               style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ]),
