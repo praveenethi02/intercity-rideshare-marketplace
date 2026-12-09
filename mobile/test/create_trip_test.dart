@@ -62,8 +62,10 @@ void main() {
     await _pump(tester);
 
     expect(find.text('Create trip'), findsOneWidget);
-    expect(find.text('Route'), findsOneWidget);
-    expect(find.text('LEAVES'), findsOneWidget);
+    expect(find.text('FROM'), findsOneWidget);
+    expect(find.text('TO'), findsOneWidget);
+    expect(find.text('DATE'), findsOneWidget);
+    expect(find.text('LEAVES AT'), findsOneWidget);
     expect(find.text('Seats to share'), findsOneWidget);
     expect(find.text('How passengers pay'), findsOneWidget);
     expect(find.text('Publish trip'), findsOneWidget);
@@ -108,9 +110,34 @@ void main() {
     expect(find.text('Publish trip'), findsNothing);
   });
 
-  testWidgets('fits a 320 px wide screen', (tester) async {
+  testWidgets('shows the date and the time apart, each on one line', (tester) async {
+    await _pump(tester);
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final date = find.textContaining(' ${tomorrow.day} ');
+    expect(date, findsOneWidget);
+    expect(tester.widget<Text>(date).data, isNot(contains('${tomorrow.year}')));
+    expect(find.text('6:00 AM'), findsOneWidget);
+    expect(tester.getSize(find.text('6:00 AM')).height, lessThan(30));
+  });
+
+  testWidgets('swaps from and to', (tester) async {
+    await _pump(tester);
+    expect(tester.getTopLeft(find.text('Colombo Fort')).dy, lessThan(tester.getTopLeft(find.text('Kandy')).dy));
+
+    await tester.tap(find.byTooltip('Swap from and to'));
+    await tester.pump();
+
+    expect(tester.getTopLeft(find.text('Kandy')).dy, lessThan(tester.getTopLeft(find.text('Colombo Fort')).dy));
+  });
+
+  testWidgets('fits a 320 px wide screen, also with larger text', (tester) async {
     await _pump(tester);
     tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
