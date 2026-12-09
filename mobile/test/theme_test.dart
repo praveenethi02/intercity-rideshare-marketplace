@@ -26,12 +26,12 @@ void main() {
 
     test('component text styles have real font sizes', () {
       final theme = AppTheme.light;
-      expect(theme.appBarTheme.titleTextStyle?.fontSize, 22);
+      expect(theme.appBarTheme.titleTextStyle?.fontSize, closeTo(22 * AppTheme.textScale, 0.01));
       final label = theme.navigationBarTheme.labelTextStyle!.resolve({WidgetState.selected});
-      expect(label?.fontSize, 12);
+      expect(label?.fontSize, closeTo(12 * AppTheme.textScale, 0.01));
     });
 
-    test('every text style uses the bundled Inter font at the Material 3 sizes', () {
+    test('every text style uses the bundled Inter font at the Material 3 sizes, a little smaller', () {
       final text = AppTheme.light.textTheme;
       const m3 = Typography.englishLike2021;
       final pairs = {
@@ -46,7 +46,7 @@ void main() {
       };
       for (final MapEntry(key: name, value: (style, size)) in pairs.entries) {
         expect(style?.fontFamily, AppTheme.fontFamily, reason: name);
-        expect(style?.fontSize, size?.fontSize, reason: name);
+        expect(style?.fontSize, closeTo(size!.fontSize! * AppTheme.textScale, 0.01), reason: name);
       }
       expect(AppTheme.light.appBarTheme.titleTextStyle?.fontFamily, AppTheme.fontFamily);
     });
