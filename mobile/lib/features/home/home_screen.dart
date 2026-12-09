@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auth_service.dart';
+import '../bookings/bookings.dart';
 import '../trips/data/towns.dart';
 import '../trips/models/search.dart';
 import '../trips/models/trip.dart';
 import '../trips/screens/passenger/search_results_screen.dart';
+import 'widgets/home_extras.dart';
 
 /// Routes shown as shortcuts. Each name must be in kTowns.
 const popularRoutes = [
@@ -41,6 +43,9 @@ class HomeScreen extends StatelessWidget {
   /// Opens the Account tab when the avatar is tapped.
   final VoidCallback? onOpenAccount;
 
+  /// Loads the next ride for the card under the title. Null hides it.
+  final BookingApi? bookings;
+
   /// Lets tests fix the time for the greeting.
   final DateTime Function() clock;
 
@@ -52,6 +57,7 @@ class HomeScreen extends StatelessWidget {
     this.onOpenBookings,
     this.onOpenMyTrips,
     this.onOpenAccount,
+    this.bookings,
     this.clock = DateTime.now,
   });
 
@@ -108,6 +114,14 @@ class HomeScreen extends StatelessWidget {
               ]),
             ),
           ),
+          const RideWithHero(),
+          if (bookings case final api?)
+            NextRideSection(
+              api: api,
+              onSeeAll: onOpenBookings ?? onFindRide,
+              onFindRide: onFindRide,
+              clock: clock,
+            ),
           const _SectionHeader('Popular routes'),
           SizedBox(
             height: 112,

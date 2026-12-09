@@ -93,6 +93,11 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen> {
         _future = _load();
       });
 
+  static String _shortDate(DateTime d) => formatDate(d).replaceFirst(RegExp(r'^\w+, '), '').replaceFirst(
+        RegExp(r' \d{4}$'),
+        '',
+      );
+
   void _choose(EarningsPeriod period) {
     if (period == _period) return;
     _period = period;
@@ -109,22 +114,18 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen> {
         child: FutureBuilder<_EarningsView>(
           future: _future,
           builder: (context, snap) {
+            final toggle = _PeriodToggle(value: _period, onChanged: _choose);
             final header = [
-              if (isTab) ...[
-                const DriverPageTitle('Earnings'),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              SegmentedButton<EarningsPeriod>(
-                segments: const [
-                  ButtonSegment(value: EarningsPeriod.week, label: Text('Week')),
-                  ButtonSegment(value: EarningsPeriod.month, label: Text('Month')),
-                  ButtonSegment(value: EarningsPeriod.year, label: Text('Year')),
-                ],
-                selected: {_period},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => _choose(s.first),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+              if (isTab)
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: AppSpacing.sm,
+                  children: [const DriverPageTitle('Earnings'), toggle],
+                )
+              else
+                Align(alignment: Alignment.centerRight, child: toggle),
+              const SizedBox(height: AppSpacing.md),
             ];
             final Widget body;
             if (snap.connectionState != ConnectionState.done) {
@@ -135,6 +136,7 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen> {
               body = _EarningsBody(
                 view: snap.data!,
                 title: _periodTitle(_period),
+                range: '${_shortDate(_start(_period))} – ${_shortDate(_today)}',
                 onOpenHistory: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => DriverTripHistoryScreen(repository: widget.repository)),
                 ),
@@ -171,8 +173,9 @@ const _empty = DriverEarnings(
 class _EarningsBody extends StatelessWidget {
   final _EarningsView view;
   final String title;
+  final String range;
   final VoidCallback onOpenHistory;
-  const _EarningsBody({required this.view, required this.title, required this.onOpenHistory});
+  const _EarningsBody({required this.view, required this.title, required this.range, required this.onOpenHistory});
 
   @override
   Widget build(BuildContext context) {
@@ -181,32 +184,17 @@ class _EarningsBody extends StatelessWidget {
     final e = view.period;
     final average = e.completedTrips == 0 ? 0 : (e.seatEarnings / e.completedTrips).round();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _TotalCard(title: title, earnings: e),
+      _TotalCard(title: title, range: range, earnings: e, months: view.lastSixMonths.monthly),
       const SizedBox(height: AppSpacing.md),
       Row(children: [
-        Expanded(child: _StatTile(label: 'Completed trips', value: '${e.completedTrips}')),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(child: _StatTile(label: 'Average a trip', value: formatLkr(average))),
+        Expanded(child: _StatTile(label: 'Trips', value: '${e.completedTrips}')),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: _StatTile(label: 'A trip, avg', value: formatLkr(average).replaceFirst('LKR ', ''))),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: _StatTile(label: 'Cargo', value: formatLkr(e.cargoEarnings).replaceFirst('LKR ', ''))),
       ]),
       const SizedBox(height: AppSpacing.xl),
-      const DriverSectionHeader('Seat earnings by month'),
-      const SizedBox(height: AppSpacing.sm),
-      DriverCard(child: EarningsChart(months: view.lastSixMonths.monthly)),
-      const SizedBox(height: AppSpacing.xl),
-      const DriverSectionHeader('Breakdown'),
-      const SizedBox(height: AppSpacing.sm),
-      DriverCard(
-        child: Column(children: [
-          InfoRow(icon: Icons.event_seat_outlined, label: 'Seat earnings', value: formatLkr(e.seatEarnings)),
-          InfoRow(icon: Icons.inventory_2_outlined, label: 'Cargo earnings', value: formatLkr(e.cargoEarnings)),
-          InfoRow(icon: Icons.percent, label: 'Platform fees', value: formatLkr(e.platformFees)),
-          const Divider(),
-          InfoRow(icon: Icons.account_balance_outlined, label: 'Paid out', value: formatLkr(e.paidOut)),
-          InfoRow(icon: Icons.schedule, label: 'Pending payout', value: formatLkr(e.pendingPayout)),
-        ]),
-      ),
-      const SizedBox(height: AppSpacing.xl),
-      DriverSectionHeader('Recent trips', action: 'Trip history', onAction: onOpenHistory),
+      DriverSectionHeader('By trip', action: 'Trip history', onAction: onOpenHistory),
       const SizedBox(height: AppSpacing.sm),
       if (view.recentTrips.isEmpty)
         DriverCard(
@@ -222,7 +210,7 @@ class _EarningsBody extends StatelessWidget {
         ],
       const SizedBox(height: AppSpacing.md),
       Text(
-        'Seat earnings are the confirmed bookings on your completed trips. '
+        'Earnings are the confirmed bookings on your completed trips, in LKR. '
         'Fees and payouts will appear here once payments are available.',
         style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
       ),
@@ -230,25 +218,93 @@ class _EarningsBody extends StatelessWidget {
   }
 }
 
-class _TotalCard extends StatelessWidget {
-  final String title;
-  final DriverEarnings earnings;
-  const _TotalCard({required this.title, required this.earnings});
+/// Week, Month or Year, as a small grey track with the chosen one raised in white.
+class _PeriodToggle extends StatelessWidget {
+  final EarningsPeriod value;
+  final ValueChanged<EarningsPeriod> onChanged;
+  const _PeriodToggle({required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final (period, label) in const [
+          (EarningsPeriod.week, 'Week'),
+          (EarningsPeriod.month, 'Month'),
+          (EarningsPeriod.year, 'Year'),
+        ])
+          Semantics(
+            inMutuallyExclusiveGroup: true,
+            checked: period == value,
+            button: true,
+            child: Material(
+              color: period == value ? colors.surface : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+              elevation: period == value ? 1 : 0,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(9),
+                onTap: () => onChanged(period),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: period == value ? FontWeight.w700 : FontWeight.w600,
+                      color: period == value ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class _TotalCard extends StatelessWidget {
+  final String title;
+  final String range;
+  final DriverEarnings earnings;
+  final List<EarningsMonth> months;
+  const _TotalCard({required this.title, required this.range, required this.earnings, required this.months});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const light = Color(0xFFD8E3FF);
+    return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(color: colors.onPrimaryContainer, borderRadius: BorderRadius.circular(20)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: theme.textTheme.bodyMedium?.copyWith(color: colors.primaryContainer)),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          formatLkr(earnings.seatEarnings),
-          style: theme.textTheme.headlineMedium?.copyWith(color: colors.onPrimary, fontWeight: FontWeight.w800),
+        Text('$title · $range', style: theme.textTheme.bodySmall?.copyWith(color: light)),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            formatLkr(earnings.seatEarnings),
+            style: theme.textTheme.headlineMedium?.copyWith(
+              color: colors.onPrimary,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
+          ),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        Text(
+          'Seat earnings by month',
+          style: theme.textTheme.labelMedium?.copyWith(color: light, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        EarningsChart(months: months, onDark: true),
       ]),
     );
   }

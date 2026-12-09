@@ -538,4 +538,53 @@ void main() {
       });
     }
   });
+
+  group('Activities', () {
+    testWidgets('puts each ride under Upcoming, Completed or Cancelled', (tester) async {
+      final server = _Server()
+        ..pastPages = [
+          [
+            _booking(id: 'b2', tripStatus: 'COMPLETED'),
+            _booking(id: 'b3', status: 'CANCELLED'),
+          ],
+        ];
+      await _pump(tester, server, (api) => ActivitiesScreen(api: api));
+
+      expect(find.text('Your activities'), findsOneWidget);
+      expect(find.byType(ActivityCard), findsOneWidget);
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(find.text('25 November 2026'), findsOneWidget);
+      expect(find.text('Kadawatha'), findsOneWidget);
+      expect(find.text('LKR 4,400'), findsOneWidget);
+
+      await tester.tap(find.text('Completed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Completed'), findsNWidgets(2)); // the tab and the card
+
+      await tester.tap(find.text('Cancelled'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelled'), findsNWidgets(2));
+    });
+
+    testWidgets('Details opens the booking', (tester) async {
+      final server = _Server();
+      await _pump(tester, server, (api) => ActivitiesScreen(api: api));
+
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BookingDetailsScreen), findsOneWidget);
+    });
+
+    testWidgets('with no rides it says so', (tester) async {
+      final server = _Server()..upcoming = [];
+      await _pump(tester, server, (api) => ActivitiesScreen(api: api));
+      expect(find.textContaining('No upcoming rides'), findsOneWidget);
+    });
+
+    testWidgets('a card fits a 320 px wide screen with larger text', (tester) async {
+      final server = _Server();
+      await _pump(tester, server, (api) => ActivitiesScreen(api: api), size: const Size(320, 800), textScale: 1.3);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

@@ -75,9 +75,10 @@ void main() {
 
     expect(find.text('Account'), findsWidgets);
     expect(find.text('Kasun Perera'), findsOneWidget);
-    expect(find.text('4.8 (12)'), findsOneWidget);
-    expect(find.text('Verified'), findsOneWidget);
-    for (final link in ['My vehicles', 'Documents', 'Saved routes', 'Trip history', 'My ratings', 'Edit profile']) {
+    expect(find.text('Verified driver · ★ 4.8'), findsOneWidget);
+    expect(find.text('32 completed trips'), findsOneWidget);
+    expect(find.text('5 to upload'), findsOneWidget); // documents badge
+    for (final link in ['My vehicles', 'Documents', 'Saved routes', 'Trip history', 'Ratings from passengers']) {
       expect(find.text(link), findsOneWidget);
     }
   });
@@ -102,23 +103,30 @@ void main() {
 
     expect(find.text('Register as a driver'), findsOneWidget);
     expect(find.text('Documents'), findsNothing);
-    expect(find.text('Verified'), findsNothing);
+    expect(find.textContaining('Verified driver'), findsNothing);
   });
 
   testWidgets('a driver in review is shown as in review', (tester) async {
     await _pump(tester, driver: _driver(verification: 'PENDING'));
-    expect(find.text('In review'), findsOneWidget);
+    expect(find.text('In review · ★ 4.8'), findsOneWidget);
   });
 
   testWidgets('Sign out asks first', (tester) async {
     final events = await _pump(tester, driver: _driver());
-    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Sign out'));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Sign out'));
+    await tester.ensureVisible(find.widgetWithText(ListTile, 'Sign out'));
+    await tester.tap(find.widgetWithText(ListTile, 'Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Sign out?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await tester.pumpAndSettle();
     expect(events, ['signed out']);
+  });
+
+  testWidgets('the pencil opens Edit profile', (tester) async {
+    await _pump(tester, driver: _driver());
+    await tester.tap(find.byTooltip('Edit profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('First name'), findsWidgets);
   });
 
   testWidgets('fits a 320 px wide screen', (tester) async {

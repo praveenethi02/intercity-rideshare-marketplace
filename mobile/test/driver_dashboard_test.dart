@@ -65,6 +65,7 @@ Future<List<Uri>> _pump(
   List<Map<String, dynamic>> trips = const [],
   String? vehicleId = 'v1',
   List<String>? opened,
+  Future<String?> Function()? checkVehicle,
 }) async {
   tester.view.physicalSize = const Size(390, 1200);
   tester.view.devicePixelRatio = 1;
@@ -73,6 +74,7 @@ Future<List<Uri>> _pump(
   final client = MockClient((request) async {
     asked.add(request.url);
     final path = request.url.path.replaceFirst('/api/v1', '');
+    if (request.method == 'POST') return _ok({'trip': trips.first});
     return switch (path) {
       '/drivers/me' => driver == null ? _forbidden() : _ok({'driver': driver}),
       '/drivers/me/earnings' => _ok({
@@ -94,13 +96,17 @@ Future<List<Uri>> _pump(
   final api = ApiClient(baseUrl: 'http://api.test/api/v1', tokenProvider: () async => 't', httpClient: client);
   await tester.pumpWidget(MaterialApp(
     theme: AppTheme.light,
-    builder: (context, child) => AppServices(trips: TripRepository(api), driverVehicleId: vehicleId, child: child!),
+    builder: (context, child) => AppServices(
+      trips: TripRepository(api),
+      driverVehicleId: vehicleId,
+      checkDriverVehicle: checkVehicle,
+      child: child!,
+    ),
     home: DriverDashboardScreen(
       user: _user,
       repository: DriverRepository(api),
       clock: () => DateTime(2026, 12, 9, 9),
       onOpenEarnings: () => opened?.add('earnings'),
-      onCreateTrip: () => opened?.add('create trip'),
       onOpenAccount: () => opened?.add('account'),
     ),
   ));
@@ -133,19 +139,52 @@ void main() {
 
     expect(find.textContaining('Next trip'), findsOneWidget);
     expect(find.text('Colombo Fort → Kandy'), findsOneWidget);
-    expect(find.textContaining('3 of 4 booked'), findsOneWidget);
+    expect(find.textContaining('3 of 4'), findsOneWidget);
     expect(find.text('Upcoming'), findsOneWidget);
     expect(find.text('Colombo Fort → Galle'), findsOneWidget);
     expect(find.text('Colombo Fort → Jaffna'), findsOneWidget);
   });
 
-  testWidgets('with no trips it offers to create one', (tester) async {
-    final opened = <String>[];
-    await _pump(tester, driver: _driver(), opened: opened);
+  testWidgets('with no trips it points to the Create trip tab, without its own button', (tester) async {
+    await _pump(tester, driver: _driver());
 
     expect(find.text('No trips coming up'), findsOneWidget);
-    await tester.tap(find.text('Create trip'));
-    expect(opened, ['create trip']);
+    expect(find.textContaining('from the Create trip tab'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Create trip'), findsNothing);
+  });
+
+  testWidgets('shows a banner of tips under the earnings', (tester) async {
+    await _pump(tester, driver: _driver());
+    expect(find.text('Drive more, earn more'), findsOneWidget);
+    await tester.drag(find.text('Drive more, earn more'), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Post early, fill every seat'), findsOneWidget);
+  });
+
+  testWidgets('the next trip has Passengers and Start trip, and Start trip asks first', (tester) async {
+    final asked = await _pump(tester, driver: _driver(), trips: [_trip('t1', '2026-12-09T07:30:00.000Z', reserved: 3)]);
+
+    expect(find.textContaining('Next trip · Today'), findsOneWidget);
+    expect(find.textContaining('LKR 4,500'), findsOneWidget); // 3 booked seats
+    expect(find.text('Passengers'), findsOneWidget);
+
+    await tester.tap(find.text('Start trip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start this trip?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Start trip').last);
+    await tester.pump();
+    expect(asked.where((u) => u.path.endsWith('/trips/t1/start')), hasLength(1));
+  });
+
+  testWidgets('a driver whose vehicle is added but still in review is not asked to add one', (tester) async {
+    await _pump(
+      tester,
+      driver: _driver(),
+      vehicleId: null,
+      checkVehicle: () async =>
+          'Your vehicle is waiting for admin approval. You can create a trip once it is approved.',
+    );
+    expect(find.text('Add a vehicle and get it approved to start offering trips.'), findsNothing);
   });
 
   testWidgets('someone who has not registered is invited to become a driver', (tester) async {

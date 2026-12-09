@@ -284,13 +284,44 @@ void main() {
   });
 
   group('search form (SCRUM-68)', () {
+    testWidgets('asks where and when first, then seats and options', (tester) async {
+      final server = _SearchServer();
+      await _pump(
+        tester,
+        server.api,
+        SearchTripsScreen(
+            initialFrom: _town('Colombo Fort'), initialTo: _town('Kandy'), recentSearches: RecentSearches()),
+      );
+
+      expect(find.text('Step 1 of 2 · Where and when'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Search rides'), findsNothing);
+
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text('Step 2 of 2 · Seats and options'), findsOneWidget);
+      expect(find.text('Colombo Fort → Kandy'), findsOneWidget);
+      expect(find.text('Passengers'), findsOneWidget);
+      expect(find.text('Pickup within 5 km of me'), findsOneWidget);
+      expect(find.text('Search rides'), findsOneWidget);
+    });
+
+    testWidgets('Next needs both places', (tester) async {
+      final server = _SearchServer();
+      await _pump(tester, server.api, SearchTripsScreen(recentSearches: RecentSearches()));
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text('Choose where you start and where you are going'), findsOneWidget);
+      expect(find.text('Search rides'), findsNothing);
+    });
+
     testWidgets('refuses the same place for start and destination', (tester) async {
       final server = _SearchServer();
       final kandy = _town('Kandy');
       await _pump(tester, server.api, SearchTripsScreen(initialFrom: kandy, initialTo: kandy));
 
       expect(find.text(SearchTripsScreen.samePlaceMessage), findsOneWidget); // shown under the places
-      await tester.tap(find.text('Search rides'));
+      await tester.tap(find.text('Next'));
       await tester.pump();
       expect(find.text(SearchTripsScreen.samePlaceMessage), findsNWidgets(2)); // and as a snack bar
       expect(server.queries, isEmpty);
@@ -302,7 +333,7 @@ void main() {
       final pin = TripStop(name: 'Pinned on map', lat: kandy.lat, lng: kandy.lng);
       await _pump(tester, server.api, SearchTripsScreen(initialFrom: pin, initialTo: kandy));
 
-      await tester.tap(find.text('Search rides'));
+      await tester.tap(find.text('Next'));
       await tester.pump();
       expect(server.queries, isEmpty);
       expect(find.text(SearchTripsScreen.samePlaceMessage), findsWidgets);
@@ -320,11 +351,16 @@ void main() {
 
       await tester.tap(find.byTooltip('Swap start and destination'));
       await tester.pump();
+      await tester.tap(find.text('Next'));
+      await tester.pump();
       await tester.tap(find.text('Search rides'));
       await tester.pumpAndSettle();
       expect(server.last, containsPair('fromLat', '${_town('Kandy').lat}'));
 
-      await tester.pageBack();
+      await tester.pageBack(); // the results
+      await tester.pumpAndSettle();
+      expect(find.text('Search rides'), findsOneWidget); // back on the second step
+      await tester.tap(find.text('Edit')); // to the first step
       await tester.pumpAndSettle();
       expect(recent.items.single.from.name, 'Kandy');
       expect(find.text('Recent searches'), findsOneWidget);
@@ -341,10 +377,12 @@ void main() {
       await tester.pump();
       expect(find.text('Galle'), findsOneWidget);
       expect(find.text('Matara'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget); // seats
       final tomorrow = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Tomorrow'));
       expect(tomorrow.selected, isTrue);
 
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget); // seats
       await tester.tap(find.text('Search rides'));
       await tester.pumpAndSettle();
       final tomorrowDate = DateTime.now().add(const Duration(days: 1));

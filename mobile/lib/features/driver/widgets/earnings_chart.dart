@@ -9,11 +9,14 @@ const _monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 class EarningsChart extends StatelessWidget {
   final List<EarningsMonth> months;
 
+  /// Draws for a navy card: soft blue bars with the latest month brighter, and light labels.
+  final bool onDark;
+
   /// The most bars shown, so each one stays readable on a phone.
   static const maxBars = 6;
   static const _barAreaHeight = 140.0;
 
-  const EarningsChart({super.key, required this.months});
+  const EarningsChart({super.key, required this.months, this.onDark = false});
 
   /// Adds the empty months between the first and last month, and keeps the latest [maxBars].
   static List<EarningsMonth> withGapsFilled(List<EarningsMonth> months) {
@@ -24,8 +27,7 @@ class EarningsChart extends StatelessWidget {
     final first = keys.first > last - maxBars + 1 ? keys.first : last - maxBars + 1;
     return [
       for (var key = first; key <= last; key++)
-        byKey[key] ??
-            EarningsMonth(year: key ~/ 12, month: key % 12 + 1, seatEarnings: 0, completedTrips: 0),
+        byKey[key] ?? EarningsMonth(year: key ~/ 12, month: key % 12 + 1, seatEarnings: 0, completedTrips: 0),
     ];
   }
 
@@ -42,6 +44,9 @@ class EarningsChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const light = Color(0xFFD8E3FF);
+    final labelColor = onDark ? light : null;
+    final mutedColor = onDark ? light : theme.colorScheme.onSurfaceVariant;
     final bars = withGapsFilled(months);
     if (bars.isEmpty) {
       return Padding(
@@ -49,7 +54,7 @@ class EarningsChart extends StatelessWidget {
         child: Text(
           'No completed trips in this period yet.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(color: mutedColor),
         ),
       );
     }
@@ -70,7 +75,7 @@ class EarningsChart extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Column(children: [
-                  Text(compactLkr(m.seatEarnings), style: theme.textTheme.labelSmall),
+                  Text(compactLkr(m.seatEarnings), style: theme.textTheme.labelSmall?.copyWith(color: labelColor)),
                   const SizedBox(height: 4),
                   SizedBox(
                     height: _barAreaHeight,
@@ -82,20 +87,22 @@ class EarningsChart extends StatelessWidget {
                             ? 2
                             : (_barAreaHeight * m.seatEarnings / highest).clamp(4, _barAreaHeight).toDouble(),
                         decoration: BoxDecoration(
-                          color: m.seatEarnings == 0
-                              ? theme.colorScheme.outlineVariant
-                              : theme.colorScheme.primary,
+                          color: onDark
+                              ? (identical(m, bars.last) ? const Color(0xFF6FA0FF) : const Color(0xFF3A5688))
+                              : m.seatEarnings == 0
+                                  ? theme.colorScheme.outlineVariant
+                                  : theme.colorScheme.primary,
                           borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(_monthNames[m.month - 1], style: theme.textTheme.labelMedium),
+                  Text(_monthNames[m.month - 1], style: theme.textTheme.labelMedium?.copyWith(color: labelColor)),
                   if (showYear)
                     Text(
                       '${m.year}',
-                      style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      style: theme.textTheme.labelSmall?.copyWith(color: mutedColor),
                     ),
                 ]),
               ),

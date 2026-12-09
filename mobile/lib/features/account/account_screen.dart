@@ -12,10 +12,8 @@ class AccountScreen extends StatelessWidget {
   final SaveProfile onSaveProfile;
   final Future<void> Function() onSignOut;
 
-  /// Opens the driver registration. Null for admins and for users who have driver mode.
-  final VoidCallback? onOpenDriver;
-
-  /// Changes the app to driver mode. Null for users who have not chosen to drive.
+  /// Changes the app to driver mode, or opens the driver form for someone who does not drive yet.
+  /// Null for admins.
   final VoidCallback? onSwitchToDriver;
 
   /// Opens My bookings.
@@ -32,7 +30,6 @@ class AccountScreen extends StatelessWidget {
     required this.user,
     required this.onSaveProfile,
     required this.onSignOut,
-    this.onOpenDriver,
     this.onSwitchToDriver,
     this.onOpenBookings,
     this.onRateTrips,
@@ -66,16 +63,14 @@ class AccountScreen extends StatelessWidget {
         padding: AppSpacing.screen,
         children: [
           _ProfileHeader(user: user),
-          if (onSwitchToDriver != null) ...[
+          if (onSwitchToDriver case final onSwitch?) ...[
             const SizedBox(height: AppSpacing.md),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.swap_horiz_rounded),
-                title: const Text('Switch to driver mode'),
-                subtitle: const Text('Your trips, earnings and vehicles'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onSwitchToDriver,
-              ),
+            ModeSwitchCard(
+              title: 'You are in passenger mode',
+              message: user.showsDriverSide
+                  ? 'Offering a trip? Switch to driver mode.'
+                  : 'Have a vehicle? Become a driver and earn from your empty seats.',
+              onSwitch: onSwitch,
             ),
           ],
           if (onOpenBookings != null) ...[
@@ -122,16 +117,6 @@ class AccountScreen extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _editProfile(context),
               ),
-              if (onOpenDriver != null) ...[
-                const Divider(indent: AppSpacing.lg, endIndent: AppSpacing.lg),
-                ListTile(
-                  leading: const Icon(Icons.badge_outlined),
-                  title: Text(user.isDriver ? 'Driver profile' : 'Become a driver'),
-                  subtitle: Text(user.isDriver ? 'Documents, earnings and trip history' : 'Earn from your empty seats'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onOpenDriver,
-                ),
-              ],
             ]),
           ),
           const SizedBox(height: AppSpacing.xl),
@@ -213,6 +198,56 @@ class _Detail extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// "You are in passenger mode" or "You are in driver mode", with a blue Switch button.
+class ModeSwitchCard extends StatelessWidget {
+  final String title;
+  final String message;
+  final VoidCallback onSwitch;
+  const ModeSwitchCard({super.key, required this.title, required this.message, required this.onSwitch});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.secondaryContainer,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md + 2, AppSpacing.md, AppSpacing.md + 2, AppSpacing.md),
+        child: Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.swap_horiz_rounded, color: colors.primary),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                title,
+                style:
+                    theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: colors.onPrimaryContainer),
+              ),
+              const SizedBox(height: 2),
+              Text(message, style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+            ]),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          FilledButton(
+            onPressed: onSwitch,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            ),
+            child: const Text('Switch'),
+          ),
+        ]),
+      ),
     );
   }
 }

@@ -33,7 +33,6 @@ Future<({List<_Saved> saved, List<String> events})> _pump(
   WidgetTester tester, {
   AppUser user = _nimal,
   bool withDriver = true,
-  bool driverMode = false,
   Object? saveError,
 }) async {
   tester.view.physicalSize = const Size(800, 1800);
@@ -50,8 +49,7 @@ Future<({List<_Saved> saved, List<String> events})> _pump(
         saved.add(_Saved(firstName, lastName, email));
       },
       onSignOut: () async => events.add('signed out'),
-      onOpenDriver: withDriver ? () => events.add('driver') : null,
-      onSwitchToDriver: driverMode ? () => events.add('driver mode') : null,
+      onSwitchToDriver: withDriver ? () => events.add('driver') : null,
     ),
   ));
   return (saved: saved, events: events);
@@ -87,27 +85,24 @@ void main() {
       expect(find.text('nimal@example.com'), findsOneWidget);
     });
 
-    testWidgets('a passenger is offered to become a driver, a driver sees the driver profile', (tester) async {
+    testWidgets('a passenger is offered to become a driver from the mode card', (tester) async {
       final result = await _pump(tester);
-      await tester.tap(find.text('Become a driver'));
+      expect(find.text('You are in passenger mode'), findsOneWidget);
+      expect(find.textContaining('Become a driver and earn'), findsOneWidget);
+      await tester.tap(find.text('Switch'));
       expect(result.events, ['driver']);
-
-      await _pump(tester, user: _nimal.copyWith(role: 'DRIVER'));
-      expect(find.text('Driver profile'), findsOneWidget);
-      expect(find.text('Driver'), findsOneWidget);
     });
 
-    testWidgets('someone who drives can switch to driver mode', (tester) async {
-      final result = await _pump(tester, user: _nimal.copyWith(role: 'DRIVER'), withDriver: false, driverMode: true);
-      expect(find.text('Driver profile'), findsNothing);
-      await tester.tap(find.text('Switch to driver mode'));
-      expect(result.events, ['driver mode']);
+    testWidgets('someone who drives is offered driver mode', (tester) async {
+      final result = await _pump(tester, user: _nimal.copyWith(role: 'DRIVER'));
+      expect(find.text('Offering a trip? Switch to driver mode.'), findsOneWidget);
+      await tester.tap(find.text('Switch'));
+      expect(result.events, ['driver']);
     });
 
-    testWidgets('admins have no driver link', (tester) async {
+    testWidgets('admins have no mode card', (tester) async {
       await _pump(tester, user: _nimal.copyWith(role: 'ADMIN'), withDriver: false);
-      expect(find.text('Become a driver'), findsNothing);
-      expect(find.text('Driver profile'), findsNothing);
+      expect(find.text('You are in passenger mode'), findsNothing);
     });
 
     testWidgets('signing out asks first', (tester) async {
