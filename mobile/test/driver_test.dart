@@ -483,11 +483,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Earned in December'), findsOneWidget);
-      expect(find.text('LKR 4,500'), findsNWidgets(2)); // the total and Seat earnings
-      expect(find.text('Completed trips'), findsOneWidget);
+      expect(find.text('Earned in December · 1 Dec – 9 Dec'), findsOneWidget);
+      expect(find.text('LKR 4,500'), findsOneWidget);
+      expect(find.text('Trips'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
-      expect(find.text('LKR 1,500'), findsOneWidget); // average a trip
+      expect(find.text('1,500'), findsOneWidget); // average a trip
       expect(find.text('No completed trips in this period yet.'), findsOneWidget);
       expect(find.text('Kandy → Colombo'), findsOneWidget);
       expect(asked, [
@@ -507,12 +507,12 @@ void main() {
 
       await tester.tap(find.text('Week'));
       await tester.pumpAndSettle();
-      expect(find.text('Earned in the last 7 days'), findsOneWidget);
+      expect(find.text('Earned in the last 7 days · 3 Dec – 9 Dec'), findsOneWidget);
       expect(asked[2], {'from': '2026-12-03', 'to': '2026-12-09'});
 
       await tester.tap(find.text('Year'));
       await tester.pumpAndSettle();
-      expect(find.text('Earned in 2026'), findsOneWidget);
+      expect(find.text('Earned in 2026 · 1 Jan – 9 Dec'), findsOneWidget);
       expect(asked[4], {'from': '2026-01-01', 'to': '2026-12-09'});
     });
 
@@ -544,13 +544,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Seat earnings by month'), findsOneWidget);
-      expect(find.text('LKR 4,200'), findsNWidgets(2));
+      expect(find.text('LKR 4,200'), findsOneWidget);
       for (final month in ['Jan', 'Feb', 'Mar']) {
         expect(find.text(month), findsOneWidget);
       }
       expect(find.text('3k'), findsOneWidget);
       expect(find.text('1.2k'), findsOneWidget);
-      expect(find.text('0'), findsOneWidget); // February
+      expect(find.text('0'), findsNWidgets(2)); // February, and the Cargo tile
 
       double barHeight(int month) => tester.getSize(find.byKey(ValueKey('earnings-bar-2026-$month'))).height;
       expect(barHeight(1), greaterThan(barHeight(3)));
