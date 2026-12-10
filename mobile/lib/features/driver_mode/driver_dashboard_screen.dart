@@ -67,6 +67,17 @@ class DriverDashboardScreen extends StatefulWidget {
 /// The message for a driver with no vehicle at all. Any other vehicle message means one was added.
 final _noVehicles = noUsableVehicleMessage(const []);
 
+/// Shown on the earnings card until the first earnings come in.
+const _noEarnings = DriverEarnings(
+  currency: 'LKR',
+  seatEarnings: 0,
+  cargoEarnings: 0,
+  platformFees: 0,
+  paidOut: 0,
+  pendingPayout: 0,
+  completedTrips: 0,
+);
+
 class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   late Future<_Dashboard> _future = _load();
 
@@ -117,6 +128,18 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     if (registered != true) return;
     widget.onBecameDriver?.call();
     if (mounted) _reload();
+  }
+
+  /// The documents notice for someone not registered yet: the details form comes first, then documents.
+  Future<void> _openDocuments(DriverProfile? driver) async {
+    if (driver == null) {
+      final registered = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => BecomeDriverScreen(repository: widget.repository)),
+      );
+      if (registered != true || !mounted) return;
+      widget.onBecameDriver?.call();
+    }
+    if (mounted) await _push(DriverVerificationScreen(repository: widget.repository));
   }
 
   void _openTrip(Trip trip) =>
@@ -174,56 +197,86 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           onOpenAccount: widget.onOpenAccount,
         ),
         const SizedBox(height: AppSpacing.lg),
-        if (driver == null)
-          _Invitation(onRegister: _register)
-        else ...[
-          if (_setupMessage(driver) case final message?) ...[
-            _SetupCard(
-              message: message,
-              onTap: () => _push(DriverVerificationScreen(repository: widget.repository)),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ] else if (data.noVehicle) ...[
-            _SetupCard(message: 'Add a vehicle and get it approved to start offering trips.', onTap: _openVehicles),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          if (week != null) _EarningsCard(earnings: week, onTap: widget.onOpenEarnings),
+        if (driver == null) ...[
+          // A new driver: two things to do before offering trips.
+          _SetupCard(
+            icon: Icons.badge_outlined,
+            title: 'Verify your driver details',
+            message: 'Add your licence, NIC and address so we can check them.',
+            onTap: _register,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _SetupCard(
+            icon: Icons.upload_file_outlined,
+            title: 'Enter your document details',
+            message: 'Upload your licence, NIC and vehicle papers for review.',
+            onTap: () => _openDocuments(null),
+          ),
           const SizedBox(height: AppSpacing.md),
-          const DriverTipsCarousel(),
+        ] else if (_setupStep(driver) case (final title, final message)) ...[
+          _SetupCard(
+            icon: Icons.upload_file_outlined,
+            title: title,
+            message: message,
+            onTap: () => _openDocuments(driver),
+          ),
           const SizedBox(height: AppSpacing.md),
-          if (next == null)
-            const _NoTrips()
-          else
-            _NextTripCard(
-              trip: next,
-              now: widget.clock(),
-              onPassengers: () => _push(DriverTripDetailScreen(tripId: next.id)),
-              onStart: () => next.isActive ? _openTrip(next) : _startTrip(next),
-              onOpen: () => _openTrip(next),
-            ),
-          if (later.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.lg),
-            DriverSectionHeader('Upcoming', action: 'See all', onAction: () => _push(const DriverTripsScreen())),
-            for (final trip in later) ...[
-              _UpcomingRow(trip: trip, onTap: () => _openTrip(trip)),
-              const SizedBox(height: AppSpacing.sm),
-            ],
+        ] else if (data.noVehicle) ...[
+          _SetupCard(
+            icon: Icons.directions_car_outlined,
+            title: 'Add your vehicle',
+            message: 'Add a vehicle and get it approved to start offering trips.',
+            onTap: _openVehicles,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (driver?.verification != 'APPROVED') ...[
+          const _JoinPicture(),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        _EarningsCard(earnings: week ?? _noEarnings, onTap: widget.onOpenEarnings),
+        const SizedBox(height: AppSpacing.md),
+        const DriverTipsCarousel(),
+        const SizedBox(height: AppSpacing.md),
+        if (next == null)
+          const _NoTrips()
+        else
+          _NextTripCard(
+            trip: next,
+            now: widget.clock(),
+            onPassengers: () => _push(DriverTripDetailScreen(tripId: next.id)),
+            onStart: () => next.isActive ? _openTrip(next) : _startTrip(next),
+            onOpen: () => _openTrip(next),
+          ),
+        if (later.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          DriverSectionHeader('Upcoming', action: 'See all', onAction: () => _push(const DriverTripsScreen())),
+          for (final trip in later) ...[
+            _UpcomingRow(trip: trip, onTap: () => _openTrip(trip)),
+            const SizedBox(height: AppSpacing.sm),
           ],
         ],
       ],
     );
   }
 
-  /// What still stops this driver from offering trips, or null when nothing does.
-  String? _setupMessage(DriverProfile driver) {
-    if (driver.accountStatus != 'ACTIVE') return 'Your driver account is not active. Contact support for help.';
-    if (driver.verification == 'REJECTED') return 'Your application needs changes. See what to fix.';
+  /// What still stops this driver from offering trips, as a title and message, or null when nothing does.
+  (String, String)? _setupStep(DriverProfile driver) {
+    if (driver.accountStatus != 'ACTIVE') {
+      return ('Account not active', 'Your driver account is not active. Contact support for help.');
+    }
+    if (driver.verification == 'REJECTED') {
+      return ('Fix your application', 'Your application needs changes. See what to fix.');
+    }
     if (driver.verification != 'APPROVED') {
       final uploaded = driverDocumentTypes.where((t) => driver.documents.any((d) => d.type == t)).length;
       final missing = driverDocumentTypes.length - uploaded;
       return missing > 0
-          ? 'Upload $missing more ${missing == 1 ? 'document' : 'documents'} to finish your application.'
-          : 'An admin is checking your documents.';
+          ? (
+              'Enter your document details',
+              'Upload $missing more ${missing == 1 ? 'document' : 'documents'} to finish your application.',
+            )
+          : ('Documents in review', 'An admin is checking your documents.');
     }
     return null;
   }
@@ -287,39 +340,37 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-class _Invitation extends StatelessWidget {
-  final VoidCallback onRegister;
-  const _Invitation({required this.onRegister});
+/// "Join RideShare, earn more money": shown until the driver is approved.
+class _JoinPicture extends StatelessWidget {
+  const _JoinPicture();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DriverCard(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      child: Column(children: [
-        const StateIcon(Icons.drive_eta_outlined),
-        const SizedBox(height: AppSpacing.lg),
-        Text('Earn from your empty seats', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Register as a driver with your licence and ID. Once an admin approves you, you can offer trips.',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    return Semantics(
+      image: true,
+      label: 'Join RideShare and earn more money. A driver follows the route on the app.',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: AspectRatio(
+          aspectRatio: 1466 / 1073,
+          child: Image.asset('assets/images/home/driver_join.webp', fit: BoxFit.cover, excludeFromSemantics: true),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        FilledButton(onPressed: onRegister, child: const Text('Become a driver')),
-      ]),
+      ),
     );
   }
 }
 
+/// A step the driver still has to finish, as a tappable notice.
 class _SetupCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
   final String message;
   final VoidCallback onTap;
-  const _SetupCard({required this.message, required this.onTap});
+  const _SetupCard({required this.icon, required this.title, required this.message, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final tone = AppStatusColors.of(context, StatusTone.warning);
     return Material(
       color: tone.background,
@@ -330,9 +381,20 @@ class _SetupCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Row(children: [
-            Icon(Icons.warning_amber_rounded, color: tone.foreground),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: tone.foreground, size: 22),
+            ),
             const SizedBox(width: AppSpacing.md),
-            Expanded(child: Text(message, style: Theme.of(context).textTheme.bodyMedium)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(message, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              ]),
+            ),
             Icon(Icons.chevron_right, color: tone.foreground),
           ]),
         ),

@@ -187,17 +187,32 @@ void main() {
     expect(find.text('Add a vehicle and get it approved to start offering trips.'), findsNothing);
   });
 
-  testWidgets('someone who has not registered is invited to become a driver', (tester) async {
+  testWidgets('a new driver sees two notices, the join picture and the usual home', (tester) async {
     final asked = await _pump(tester);
 
-    expect(find.text('Earn from your empty seats'), findsOneWidget);
-    expect(find.text('Become a driver'), findsOneWidget);
+    expect(find.text('Verify your driver details'), findsOneWidget);
+    expect(find.text('Enter your document details'), findsOneWidget);
+    expect(find.text('Become a driver'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Join RideShare')), findsOneWidget);
+    expect(find.text('Earned in the last 7 days'), findsOneWidget);
+    expect(find.text('No trips coming up'), findsOneWidget);
     expect(asked.where((u) => u.path.endsWith('/earnings')), isEmpty);
+
+    await tester.tap(find.text('Verify your driver details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Become a driver'), findsWidgets); // the details form
+  });
+
+  testWidgets('an approved driver does not see the join picture', (tester) async {
+    await _pump(tester, driver: _driver());
+    expect(find.bySemanticsLabel(RegExp('Join RideShare')), findsNothing);
   });
 
   testWidgets('a driver still in review is told what is left', (tester) async {
     await _pump(tester, driver: _driver(verification: 'PENDING'));
+    expect(find.text('Enter your document details'), findsOneWidget);
     expect(find.text('Upload 5 more documents to finish your application.'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Join RideShare')), findsOneWidget);
   });
 
   testWidgets('an approved driver without a vehicle is asked to add one', (tester) async {
