@@ -21,7 +21,10 @@ const schema = z
     OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
     OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(60),
     OTP_MAX_PER_HOUR: z.coerce.number().int().positive().default(5),
-    SMS_PROVIDER: z.enum(['console']).default('console'),
+    SMS_PROVIDER: z.enum(['console', 'notifylk']).default('console'),
+    NOTIFYLK_USER_ID: z.string().default(''),
+    NOTIFYLK_API_KEY: z.string().default(''),
+    NOTIFYLK_SENDER_ID: z.string().max(11).default('NotifyDEMO'),
 
     RATE_LIMIT_ENABLED: z
       .enum(['true', 'false'])
@@ -35,7 +38,14 @@ const schema = z
   .refine((env) => !(env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console'), {
     message: 'SMS_PROVIDER=console prints OTP codes to the log and cannot be used in production',
     path: ['SMS_PROVIDER'],
-  });
+  })
+  .refine(
+    (env) => env.SMS_PROVIDER !== 'notifylk' || (env.NOTIFYLK_USER_ID && env.NOTIFYLK_API_KEY),
+    {
+      message: 'SMS_PROVIDER=notifylk needs NOTIFYLK_USER_ID and NOTIFYLK_API_KEY',
+      path: ['SMS_PROVIDER'],
+    },
+  );
 
 const result = schema.safeParse(process.env);
 
