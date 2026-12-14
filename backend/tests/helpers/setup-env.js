@@ -11,5 +11,7 @@ Object.assign(process.env, {
   OTP_MAX_ATTEMPTS: '5',
   OTP_RESEND_COOLDOWN_SECONDS: '60',
   OTP_MAX_PER_HOUR: '5',
+  // Tests never reach a real SMS gateway, even when a developer's .env names one.
+  SMS_PROVIDER: 'console',
   RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED || 'false',
 });
